@@ -236,16 +236,26 @@ func (a *app) announce(tabs []*tab) {
 // since the next key must not land somewhere else.
 func (a *app) reloadInPlace(t *tab) {
 	old := t.doc
+	// The reload closes the old file, so keep its text.
 	before := old.root.read(0, old.root.len())
-	top := old.root.start(int(old.row))
-	line := old.root.prefix(top).lines
+	text := leaf(region(inserted(before), 0, len(before)))
+	top := text.start(int(old.row))
+	line := text.prefix(top).lines
 	a.reloadTab(t)
 	d := t.doc
 	if d == old || old.binary() || d.binary() {
 		return
 	}
+	// Only the first pages of a file have line numbers at first. This one is
+	// small enough to wait for the rest.
+	if d.src.ready != nil {
+		if err := d.installIndex(<-d.src.indexResults()); err != nil {
+			t.setFileError(err)
+			return
+		}
+	}
 	after := d.root.read(0, d.root.len())
-	follow := followLines(old.root, d.root)
+	follow := followLines(text, d.root)
 	cs := slices.Clone(old.carets)
 	for i, c := range cs {
 		cs[i] = cursor{d.boundary(follow(c.Anchor)), d.boundary(follow(c.Head))}

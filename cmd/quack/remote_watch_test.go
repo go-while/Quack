@@ -293,6 +293,42 @@ func TestSSHLiveReloadKeepsPlace(t *testing.T) {
 	}
 }
 
+// A larger file is read page by page, and its line numbers are not complete
+// right after loading.
+func TestSSHLiveReloadLargerFiles(t *testing.T) {
+	root, a, until := liveFixture(t)
+	file := filepath.Join(root, "open.txt")
+	for _, n := range []int{8000, 60000} { // 86 KB and 689 KB
+		var b strings.Builder
+		for i := 0; i < n; i++ {
+			b.WriteString("line " + strconv.Itoa(i) + "\n")
+		}
+		text, at := b.String(), n-1000
+		must(t, os.WriteFile(file, []byte(text), 0600))
+		if a.doc() == nil {
+			a.open("open.txt")
+		} else {
+			a.refreshNow(until)
+		}
+		d := a.doc()
+		if d.root.len() != len(text) || len(text) > liveReload {
+			t.Fatal("wrong size", d.root.len())
+		}
+		d.set(point(strings.Index(text, "line "+strconv.Itoa(at)+"\n") + 2))
+		d.row = position(at - 10)
+		for added := 1; added <= 2; added++ {
+			now := strings.Repeat("new\n", added) + text
+			must(t, os.WriteFile(file, []byte(now), 0600))
+			a.refreshNow(until)
+			d := a.doc()
+			want := strings.Index(now, "line "+strconv.Itoa(at)+"\n") + 2
+			if d.main() != point(want) || d.row != position(at-10+added) {
+				t.Fatal("wrong place", n, added, d.main(), want, d.row)
+			}
+		}
+	}
+}
+
 func TestSSHLiveNotice(t *testing.T) {
 	root, a, until := liveFixture(t)
 	names := []string{"a.txt", "b.txt", "c.txt"}
