@@ -36,7 +36,7 @@ https://github.com/user-attachments/assets/598b0748-849c-42f3-90b4-2097f669cb30
 orz install quack
 ```
 
-[mise](https://mise.jdx.dev/getting-started.html) on Linux, macOS or Windows (BSD has [its own command](docs/install.md#mise-on-bsd), and new releases arrive [after 24 hours](https://mise.jdx.dev/configuration/settings.html#minimum_release_age)):
+[mise](https://mise.jdx.dev/getting-started.html) on Linux, macOS or Windows (BSD has [its own command](docs/install.md#mise-on-bsd)). By default, mise [waits 24 hours](https://mise.jdx.dev/configuration/settings.html#minimum_release_age) before it picks up a new release.
 
 ```sh
 mise use -g github:QuackEditor/Quack
@@ -48,18 +48,18 @@ mise use -g github:QuackEditor/Quack
 | --- | --- | --- |
 | 🍎 macOS | [Apple Silicon](https://github.com/QuackEditor/Quack/releases/latest/download/quack-darwin-arm64.zip) · [Intel](https://github.com/QuackEditor/Quack/releases/latest/download/quack-darwin-amd64.zip) | [See below](#macos) |
 | 🪟 Windows | [Intel / AMD](https://github.com/QuackEditor/Quack/releases/latest/download/quack-windows-amd64.zip) · [ARM64](https://github.com/QuackEditor/Quack/releases/latest/download/quack-windows-arm64.zip) | [See below](#windows) |
-| 🐧 Linux | [Intel / AMD](https://github.com/QuackEditor/Quack/releases/latest/download/quack-linux-amd64.tar.gz) · [ARM64](https://github.com/QuackEditor/Quack/releases/latest/download/quack-linux-arm64.tar.gz) | Install the <a name="linux" href="docs/install.md#linux">packages</a>, unpack, run `./quack` |
-| 😈 FreeBSD | [Intel / AMD](https://github.com/QuackEditor/Quack/releases/latest/download/quack-freebsd-amd64.tar.gz) | Install the <a name="freebsd" href="docs/install.md#freebsd">packages</a>, unpack, run `./quack` |
-| 🚩 NetBSD | [Intel / AMD](https://github.com/QuackEditor/Quack/releases/latest/download/quack-netbsd-amd64.tar.gz) · [ARM64](https://github.com/QuackEditor/Quack/releases/latest/download/quack-netbsd-arm64.tar.gz) | Install the <a name="netbsd" href="docs/install.md#netbsd">packages</a>, unpack, run `./quack` |
-| 🐡 OpenBSD | [Intel / AMD](https://github.com/QuackEditor/Quack/releases/latest/download/quack-openbsd-amd64.tar.gz) · [ARM64](https://github.com/QuackEditor/Quack/releases/latest/download/quack-openbsd-arm64.tar.gz) | Install the <a name="openbsd" href="docs/install.md#openbsd">packages</a>, unpack, run `./quack` |
+| 🐧 Linux | [Intel / AMD](https://github.com/QuackEditor/Quack/releases/latest/download/quack-linux-amd64.tar.gz) · [ARM64](https://github.com/QuackEditor/Quack/releases/latest/download/quack-linux-arm64.tar.gz) | Install the <a name="linux" href="docs/install.md#linux">packages</a>, unpack, run `./quack` in the `quack` folder |
+| 😈 FreeBSD | [Intel / AMD](https://github.com/QuackEditor/Quack/releases/latest/download/quack-freebsd-amd64.tar.gz) | Install the <a name="freebsd" href="docs/install.md#freebsd">packages</a>, unpack, run `./quack` in the `quack` folder |
+| 🚩 NetBSD | [Intel / AMD](https://github.com/QuackEditor/Quack/releases/latest/download/quack-netbsd-amd64.tar.gz) · [ARM64](https://github.com/QuackEditor/Quack/releases/latest/download/quack-netbsd-arm64.tar.gz) | Install the <a name="netbsd" href="docs/install.md#netbsd">packages</a>, unpack, run `./quack` in the `quack` folder |
+| 🐡 OpenBSD | [Intel / AMD](https://github.com/QuackEditor/Quack/releases/latest/download/quack-openbsd-amd64.tar.gz) · [ARM64](https://github.com/QuackEditor/Quack/releases/latest/download/quack-openbsd-arm64.tar.gz) | Install the <a name="openbsd" href="docs/install.md#openbsd">packages</a>, unpack, run `./quack` in the `quack` folder |
 
-Then choose **Open folder**. Linux and BSD need the packages with orz and mise too.
+Then choose **Open folder**. The [install page](docs/install.md) shows how to get the `quack` command in your terminal. Linux and BSD need the packages with orz and mise too.
 
 ### macOS
 
 Apple hasn’t met our duck yet (Quack isn’t notarized), so macOS may stop it at the door the first time.
 
-1. Unzip the Mac download, move **Quack.app** to **Applications** and try to open it.
+1. Unzip the [Mac download](docs/install.md#macos), move **Quack.app** to **Applications** and try to open it.
 2. If macOS can’t verify the developer, go to **System Settings → Privacy & Security**, click **Open Anyway** and confirm.
 
 Prefer the terminal? This removes the quarantine flag. Only use it for downloads from the [official releases](https://github.com/QuackEditor/Quack/releases).
@@ -70,7 +70,7 @@ xattr -dr com.apple.quarantine /Applications/Quack.app
 
 ### Windows
 
-Choose **Extract All** on the Windows ZIP, keep the files together and run **quack.exe**.
+Choose **Extract All** on the [Windows ZIP](docs/install.md#windows), keep the files together and run **quack.exe**.
 
 Windows doesn’t know our duck yet either (no trusted code-signing certificate), so SmartScreen may say “Windows protected your PC”. If your download is from the [official releases](https://github.com/QuackEditor/Quack/releases), click **More info**, then **Run anyway** if it’s offered. If Windows reports malware instead, don’t run it.
 
