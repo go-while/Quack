@@ -17,7 +17,13 @@ On Linux and BSD, **Open folder** uses the system picker through the XDG desktop
 
 Unzip the download, drag **Quack.app** to **Applications** and open it once. Look for the yellow duck on a graphite background in Finder and the Dock.
 
-The app includes its libraries and ripgrep. Both Mac builds are ad-hoc signed but not yet notarized by Apple. Gatekeeper may require [manual approval on first launch](../README.md#macos). If macOS can’t verify the developer and you trust the download, go to **System Settings → Privacy & Security**, click **Open Anyway**, then confirm with **Open**. [Apple’s guide to opening downloaded apps](https://support.apple.com/en-us/102445) explains the different warnings.
+The app includes its libraries and ripgrep. Both Mac builds are ad-hoc signed but not yet notarized by Apple, so macOS may block the first launch. If it can’t verify the developer and you trust the download, go to **System Settings → Privacy & Security**, click **Open Anyway** and confirm. [Apple’s guide to opening downloaded apps](https://support.apple.com/en-us/102445) explains the different warnings.
+
+You can also remove the quarantine flag in Terminal. Use this only for downloads from [official Quack releases](https://github.com/QuackEditor/Quack/releases).
+
+```sh
+xattr -dr com.apple.quarantine /Applications/Quack.app
+```
 
 To use `quack` from any folder in Terminal, add this line to `~/.zshrc` (or `~/.bash_profile` for Bash).
 
@@ -35,7 +41,7 @@ Open a new terminal tab and run `quack -version`, then `quack .` in your project
 2. Search Start for **Edit environment variables for your account**. Under **User variables**, select **Path → Edit → New** and paste the full path of the folder containing `quack.exe`. Confirm with **OK**.
 3. Open a new PowerShell or Command Prompt window. Run `where.exe quack` to check the path, then `quack .` from any project.
 
-Quack doesn’t yet have a trusted Windows code-signing certificate. If SmartScreen says “Windows protected your PC”, follow the [first-launch steps](../README.md#windows) for official releases. The ARM64 package must pass [native keyboard, mouse and screen capture tests](gui-testing.md#test-environments) before release.
+Quack doesn’t yet have a trusted Windows code-signing certificate. If SmartScreen says “Windows protected your PC” and your download is from the [official releases](https://github.com/QuackEditor/Quack/releases), click **More info**, then **Run anyway** if it’s offered. If Windows reports malware instead, don’t run the app. The ARM64 package must pass [native keyboard, mouse and screen capture tests](gui-testing.md#test-environments) before release.
 
 ## Linux
 
