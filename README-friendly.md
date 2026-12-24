@@ -1,0 +1,86 @@
+<p align="center">
+  <a href="https://quackeditor.github.io/Quack/"><img src="assets/icons/quack/in-app/wordmark.svg" width="296" alt="Quack"></a><br>
+  <strong>A tiny, lightning-fast code editor.</strong><br>
+  Free and open source for Linux, macOS, Windows and BSD.<br>
+  ⚡ <a name="install-with-orz"></a><code>orz install quack</code>&ensp;or&ensp;
+  <a name="install-with-mise"></a><code>mise use -g github:QuackEditor/Quack</code> (<a href="docs/install.md#mise-on-bsd">mise on BSD</a>)<br>
+  <a href="https://quackeditor.github.io/Quack/">Website</a>&nbsp;·&nbsp;<a href="#downloads">Downloads</a>&nbsp;·&nbsp;<a href="docs/guide.md#editing">Guide</a>
+</p>
+
+https://github.com/user-attachments/assets/598b0748-849c-42f3-90b4-2097f669cb30
+
+<p align="center">
+  🎬 <em>Night Swim</em> · 72 seconds ·
+  <a href="https://github.com/QuackEditor/Quack/releases/download/v0.10.0/quack-night-swim.mp4">1080p MP4</a>
+</p>
+
+- ⌨️ Use [Vim or Emacs](docs/guide.md#keyboard-mode) keys everywhere, even in search boxes.
+- ✍️ Change every match in a file at once with [multiple cursors](docs/guide.md#editing).
+- 🔎 Search the whole project, including edits you haven’t saved.
+- 💡 Jump to definitions and rename symbols across files with [language servers](docs/guide.md#language-servers).
+- 🌿 Compare branches, stage a single line and resolve conflicts in the [Git GUI](docs/guide.md#browse-git-history).
+- 🌐 Open a folder [over SSH](docs/guide.md#remote-folders-over-ssh) and keep your drafts on your machine.
+- 📝 Reopen a project with your [tabs and drafts](docs/guide.md#drafts-and-recovery) right where you left them.
+
+<a name="downloads"></a>
+
+## 📥 Bring the duck home
+
+Already ran one of the two commands up top? Then you’re done: type `quack .` in your project folder. 🦆
+
+- **[orz](https://superarch.org/orz)** works on Linux, macOS and BSD, no root needed: `orz install quack`
+- **[mise](https://mise.jdx.dev/getting-started.html)** works on Linux, macOS and Windows: `mise use -g github:QuackEditor/Quack`. BSD has [its own command](docs/install.md#mise-on-bsd). New releases show up there [after 24 hours](https://mise.jdx.dev/configuration/settings.html#minimum_release_age).
+- **By hand:** grab the [latest release](https://github.com/QuackEditor/Quack/releases/latest) for 🍎 [macOS](#macos), 🪟 [Windows](#windows), 🐧 <a name="linux" href="docs/install.md#linux">Linux</a>, <a name="freebsd" href="docs/install.md#freebsd">FreeBSD</a>, <a name="netbsd" href="docs/install.md#netbsd">NetBSD</a> or <a name="openbsd" href="docs/install.md#openbsd">OpenBSD</a>, start Quack and choose **Open folder**. On Linux and BSD, unpack it and run `./quack` inside the folder.
+
+On Linux and BSD, the duck also needs a few [system packages](docs/install.md), whichever way you install it.
+
+### macOS
+
+Apple hasn’t met our duck yet (Quack isn’t notarized), so macOS may stop it at the door the first time.
+
+1. Unzip the [Mac download](docs/install.md#macos), move **Quack.app** to **Applications** and try to open it.
+2. If macOS can’t verify the developer, go to **System Settings → Privacy & Security**, click **Open Anyway** and confirm.
+
+Prefer the terminal? This removes the quarantine flag. Only use it for downloads from the [official releases](https://github.com/QuackEditor/Quack/releases).
+
+```sh
+xattr -dr com.apple.quarantine /Applications/Quack.app
+```
+
+### Windows
+
+Choose **Extract All** on the [Windows ZIP](docs/install.md#windows), keep the files together and run **quack.exe**.
+
+Windows doesn’t know our duck yet either (no trusted code-signing certificate), so SmartScreen may say “Windows protected your PC”. If your download is from the [official releases](https://github.com/QuackEditor/Quack/releases), click **More info**, then **Run anyway** if it’s offered. If Windows reports malware instead, don’t run it.
+
+<a name="performance"></a>
+
+## 📊 Performance
+
+On a Linux RAM disk, a development build of Quack applied **262,144 simultaneous edits** and saved the file in **120 ms**. [How we tested](docs/performance.md)
+
+[![Edit and save times for Quack, Sublime Text and VSCodium on a Linux RAM disk and SSD](docs/quack-benchmark.png)](docs/quack-benchmark.png)
+
+## 🛠️ Build it, fix it, feed it
+
+Quack is written in Go. To build it on Linux, [install the dependencies](docs/guide.md#build-and-run) and run these commands from the repository root.
+
+```sh
+make
+./quack .
+```
+
+Most editor code and tests live in [cmd/quack](cmd/quack). The [code map](ARCHITECTURE.md) points you to the files for each feature.
+
+- **Found a bug?** [Open an issue](https://github.com/QuackEditor/Quack/issues/new) with your OS, Quack version, steps to reproduce and the expected and actual results.
+- **Have a fix?** Work on a branch in your fork, add a regression test and run `make test`. [Open a pull request](https://github.com/QuackEditor/Quack/compare) explaining the fix and how you tested it.
+
+<a name="support"></a>
+
+## ☕ Support
+
+<a href="https://www.buymeacoffee.com/stagas"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy me a coffee" width="181" height="50"></a>
+
+## 📄 License
+
+[MIT](LICENSE) © stagas
