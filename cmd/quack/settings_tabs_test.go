@@ -185,3 +185,23 @@ func TestSettingsTabsInNarrowWindow(t *testing.T) {
 		}
 	}
 }
+
+func TestFindBlurLayout(t *testing.T) {
+	for _, w := range []int{540, 1100} {
+		a := settingsApp(w)
+		a.showSettings(editorSettings)
+		a.settingsView()
+		controls := map[setting]box{}
+		for _, c := range a.settings.controls {
+			controls[c.id] = c.box
+		}
+		m, step, find := controls[showMinimap], controls[mapWider], controls[hideFindOnBlur]
+		if w == 1100 {
+			if find.y != m.y || find.x < step.x+step.w {
+				t.Fatal("expected find toggle beside minimap width", m, step, find)
+			}
+		} else if find.x != m.x || find.y < m.y+m.h {
+			t.Fatal("expected find toggle below minimap", m, find)
+		}
+	}
+}
