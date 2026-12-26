@@ -228,24 +228,58 @@ func TestTipShuffleSkipsUnavailable(t *testing.T) {
 	}
 }
 
-func TestTipBounce(t *testing.T) {
-	m := tipTransition{}
-	press, startFade := m.bounce()
-	m.elapsed = tipOut
-	deep, fade := m.bounce()
-	m.elapsed = tipOut + tipIn/3
-	spring, _ := m.bounce()
-	m.elapsed = tipOut + tipIn*2/3
-	settle, _ := m.bounce()
-	m.elapsed = tipOut + tipIn
-	end, dim := m.bounce()
-	if press >= 1 || startFade != 0 || deep >= press || fade != 255 || spring <= 1 || settle >= 1 || settle <= press || end != 1 || dim != 0 {
-		t.Fatal("expected a press, a recessed swap and a spring back to size", press, deep, spring, settle, end)
+func TestTipPress(t *testing.T) {
+	a := previewApp(t)
+	a.win, a.focused, a.h = &window{}, true, 590
+	b := a.startLayout().tip
+	click := event{kind: evDown, button: 1, x: b.x + b.w/2, y: b.y + 20}
+	first := a.tip
+	a.mouse(click)
+	m := a.tipMotion
+	if m == nil || m.bounce() != tipRest {
+		t.Fatal("press should begin at rest")
 	}
-	for _, elapsed := range []time.Duration{tipOut - tipResize/2, tipOut + tipResize/2} {
-		m.elapsed = elapsed
-		if _, fade := m.bounce(); fade != 255 {
-			t.Fatal("text visible while the card changes size", elapsed)
-		}
+	a.animateTip(m.start.Add(tipPress / 2))
+	half := m.bounce()
+	if half.sy >= half.sx || half.sx >= 1 || half.sy <= tipHeld.sy || half.fade != 0 {
+		t.Fatal("expected a gradual squeeze with the sentence still visible", half)
+	}
+	a.animateTip(m.start.Add(tipPress))
+	if a.animating() || a.tip != first {
+		t.Fatal("holding down should stop the clock without advancing")
+	}
+	click.kind = evUp
+	a.mouse(click)
+	if a.tip == first || a.tipMotion == nil || a.tipMotion.bounce() != tipHeld {
+		t.Fatal("release should continue from the held size")
+	}
+}
+
+func TestTipBounce(t *testing.T) {
+	a := scrollApp()
+	a.Tabs, a.root, a.h, a.focused = nil, "/work/project", 590, true
+	a.link.start = editorTip
+	now := time.Now()
+	a.pressTip(now)
+	now = now.Add(tipPress / 3)
+	a.animateTip(now)
+	partial := a.tipMotion.bounce()
+	a.nextTip(now)
+	m := a.tipMotion
+	if m == nil || m.bounce() != partial {
+		t.Fatal("quick tap should preserve the current squeeze")
+	}
+	m.elapsed = tipOut
+	deep := m.bounce()
+	m.elapsed += 112 * time.Millisecond
+	stretch := m.bounce()
+	m.elapsed += 42 * time.Millisecond
+	wide := m.bounce()
+	m.elapsed = tipOut + 224*time.Millisecond
+	settle := m.bounce()
+	m.elapsed = tipOut + tipIn
+	if deep.sy >= tipHeld.sy || deep.fade != 255 || stretch.sy <= 1 || stretch.fade != 0 ||
+		wide.sx <= stretch.sx || wide.sy >= stretch.sy || settle.sy >= 1 || settle.sy <= tipHeld.sy || m.bounce() != tipRest {
+		t.Fatal("expected a squeeze, stretch, delayed widening and soft landing", deep, stretch, wide, settle)
 	}
 }

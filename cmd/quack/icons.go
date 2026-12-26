@@ -90,6 +90,7 @@ const (
 	iconWrench
 	iconExtension
 	iconIdea
+	iconIdeaSquint
 	iconCount
 )
 
@@ -119,7 +120,7 @@ func (p *painter) iconMask(id symbol) *image.Alpha {
 		return keyboardMask(id, 2*dpi.px(10))
 	}
 	size := 2 * dpi.px(10)
-	if id == iconIdea {
+	if id == iconIdea || id == iconIdeaSquint {
 		size = 2 * dpi.px(16)
 	}
 	mask := image.NewAlpha(image.Rect(0, 0, size, size))
@@ -154,12 +155,16 @@ func (p *painter) iconMask(id symbol) *image.Alpha {
 		}
 	}
 	switch id {
-	case iconIdea:
+	case iconIdea, iconIdeaSquint:
 		// A little smiling bulb. Cut the eyes and smile out of the glass.
 		cover(func(x, y float64) float64 {
 			x, y = (x-center)/s, (y-center)/s+2
 			bulb := math.Min(math.Hypot(x, y)-7.5, max(math.Abs(x)-4, math.Abs(y-7)-2))
 			eye := math.Hypot(math.Abs(x)-3, y+.5) - 1
+			if id == iconIdeaSquint {
+				// Two happy little arcs while the tip is squeezed.
+				eye = max(math.Abs(math.Hypot(math.Abs(x)-3, y-.3)-1.4)-.65, y)
+			}
 			smile := max(math.Abs(math.Hypot(x, y-.8)-2.5)-.65, 1.8-y)
 			return max(bulb, -eye, -smile) * s
 		})

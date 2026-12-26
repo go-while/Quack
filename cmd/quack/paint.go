@@ -44,7 +44,7 @@ type painter struct {
 	scale
 	w, h                       int
 	clip                       box
-	viewport                   box
+	zoom                       batchZoom
 	clipInput, clipOutput      box
 	clipScale                  scale
 	clippedY                   bool
@@ -433,23 +433,19 @@ func (p *painter) exactWidth(f *face, s string) int {
 	return n
 }
 
-// Draw a control as a separate batch so its text, icons and edges all
-// scale together. The viewport origin is at the bottom left in OpenGL.
-func (p *painter) beginZoom(x, y int, zoom float64) {
+// Keep a fixed pivot in physical pixels. Rounding the viewport on each
+// frame would shake the text as the spring settles.
+type batchZoom struct{ x, y, sx, sy float64 }
+
+func (p *painter) beginZoom(x, y int, sx, sy float64) {
 	p.splitFrame = true
 	p.flush(false)
-	w, h := p.win.pixelW, p.win.pixelH
-	p.viewport = box{
-		int(math.Round(float64(p.drawX(x)) * (1 - zoom))),
-		int(math.Round(float64(h-p.drawY(y)) * (1 - zoom))),
-		int(math.Round(float64(w) * zoom)),
-		int(math.Round(float64(h) * zoom)),
-	}
+	p.zoom = batchZoom{float64(p.drawX(x)), float64(p.drawY(y)), sx, sy}
 }
 
 func (p *painter) endZoom() {
 	p.flush(false)
-	p.viewport = box{}
+	p.zoom = batchZoom{}
 }
 
 func (p *painter) flush(final bool) {
@@ -457,7 +453,7 @@ func (p *painter) flush(final bool) {
 	if mask {
 		p.windowCorners()
 	}
-	p.win.batch(p.list, p.blink.fade, mask, p.viewport)
+	p.win.batch(p.list, p.blink.fade, mask, p.zoom)
 	p.list = p.list[:0]
 }
 func (p *painter) full() { p.clip = box{0, 0, p.w, p.h} }

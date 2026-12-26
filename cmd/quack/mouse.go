@@ -66,6 +66,9 @@ func (a *app) releaseLink(x, y int) {
 	switch {
 	case link.start != outsideEditor:
 		if a.editorRegion(x, y) != link.start {
+			if link.start == editorTip && a.tipMotion != nil && a.tipMotion.previous == nil {
+				a.tipMotion = nil
+			}
 			return
 		}
 		switch link.start {
@@ -936,6 +939,9 @@ func (a *app) mouse(e event) {
 	region := a.editorRegion(x, y)
 	if e.button == 1 && region.starts() {
 		a.link.start = region
+		if region == editorTip {
+			a.pressTip(time.Now())
+		}
 		return
 	}
 	if e.button == 1 && region == editorText {
