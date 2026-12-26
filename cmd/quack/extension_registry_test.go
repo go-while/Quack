@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -17,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/QuackEditor/Quack/internal/readme"
 	"github.com/QuackEditor/Quack/internal/registry"
 )
 
@@ -54,14 +56,10 @@ func TestRegistryCache(t *testing.T) {
 	source := server.URL + "/registry.json"
 	fetch := func() {
 		c.stop()
-		c.sources = []string{source}
-		c.indexes = make(map[string]*registry.Index)
-		c.problems = make(map[string]string)
-		c.cached = make(map[string]bool)
 		c.results = make(chan registryResult, 2)
-		c.remaining = 1
+		c.refreshing = true
 		go readRegistry(context.Background(), source, c.results)
-		waitExtensions(t, a, "registry", func() bool { return c.remaining == 0 })
+		waitExtensions(t, a, "registry", func() bool { return !c.refreshing })
 		if len(c.entries) != 1 || c.entries[0].ID != e.ID {
 			t.Fatalf("missing cached entries %+v", c)
 		}
@@ -70,18 +68,17 @@ func TestRegistryCache(t *testing.T) {
 		}
 	}
 	fetch()
-	if len(c.problems) > 0 {
-		t.Fatal(c.problems)
+	if c.unavailable {
+		t.Fatal("unexpected registry failure")
 	}
 	malformed.Store(true)
 	fetch()
-	if len(c.problems) != 1 {
+	if !c.unavailable {
 		t.Fatal("did not report malformed feed")
 	}
 	server.Close()
 	fetch()
 	a.manageExtensions()
-	a.extensionSection(discoverSection)
 	a.typed("duck WATER")
 	if len(a.matchingListings()) != 1 {
 		t.Fatal("offline search failed", a.settings.keys.filter.text)
@@ -96,7 +93,7 @@ func TestRegistryOfficialCacheMigration(t *testing.T) {
 	isolatedAvatarCache(t)
 	const previous = "https://quackeditor.github.io/extensions/registry.json"
 	const current = "https://quackeditor.com/extensions/registry.json"
-	if got := registryURLs(nil); !slices.Equal(got, []string{current}) {
+	if got := registry.Official; got != current {
 		t.Fatal(got)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -120,45 +117,41 @@ func TestRegistryOfficialCacheMigration(t *testing.T) {
 	}
 }
 
-func TestRegistryPriorityAndSettings(t *testing.T) {
+func TestRegistryUnifiedSearch(t *testing.T) {
 	a := extensionApp(t)
-	const other = "https://private.example.org/extensions/registry.json"
-	must(t, saveExtensionConfig(func(cfg *extensionConfig) error { cfg.Registries = []string{other}; return nil }))
-	sources := registryURLs(scanExtensions().registries)
-	if !slices.Equal(sources, []string{registry.Official, other}) {
-		t.Fatal(sources)
-	}
-	first := pondListing()
-	shadow := first
-	shadow.Repository = "https://other.example.org/pond"
-	another := shadow
-	another.ID = "other.ext"
-	c := &a.extensions.catalog
-	c.sources = sources
-	c.indexes = map[string]*registry.Index{other: {Extensions: []registry.Entry{shadow, another}}, registry.Official: {Extensions: []registry.Entry{first}}}
-	c.merge()
-	if len(c.entries) != 2 || c.byID[first.ID].Repository != first.Repository || c.byID[another.ID].source != other {
-		t.Fatal(c.entries)
-	}
-	if !strings.Contains(c.byID[another.ID].provenance(), other) {
-		t.Fatal("ambiguous attribution")
-	}
 	a.manageExtensions()
-	a.extensionSection(updatesSection)
 	v := a.extensions.installed[0]
-	v.ID, v.Version = first.ID, "0.9.9"
-	v.source.URL = shadow.Repository
-	if len(a.matchingListings()) != 0 {
-		t.Fatal("cross-repository update")
+	local := *v
+	manifest := *v.Manifest
+	local.Manifest = &manifest
+	local.ID, local.Name = "local.hen", "Hen"
+	e := pondListing()
+	v.ID, v.Version, v.source.URL = e.ID, "0.9.9", e.Repository
+	a.extensions.installed = []*installedExtension{&local, v}
+	other := e
+	other.ID, other.Name, other.Repository = "other.ext", "Duckling", "https://example.org/duckling.git"
+	c := &a.extensions.catalog
+	c.setIndex(&registry.Index{Extensions: []registry.Entry{e, other}})
+	check := func(want ...extensionMatch) {
+		t.Helper()
+		if got := a.matchingListings(); !slices.Equal(got, want) {
+			t.Fatalf("got %v, want %v", got, want)
+		}
 	}
-	v.source.URL = first.Repository
-	if len(a.matchingListings()) != 1 {
-		t.Fatal("missing upgrade")
-	}
-	c.indexes[registry.Official] = &registry.Index{Delisted: []string{first.ID}}
-	c.merge()
-	if !c.delisted[first.ID] || len(c.entries) != 1 || len(a.matchingListings()) != 0 {
-		t.Fatal("delisted ID reappeared")
+	update, installed, available := extensionMatch{availableUpdate, 1}, extensionMatch{alreadyInstalled, 0}, extensionMatch{notInstalled, 0}
+	check(update, installed, available)
+	a.settings.keys.filter.set("pond WATER")
+	check(update)
+	a.settings.keys.filter.set("local.hen")
+	check(installed)
+	a.settings.keys.filter.set("")
+	v.source.URL = "https://another.example.org/pond.git"
+	check(installed, extensionMatch{alreadyInstalled, 1}, available)
+	v.source.URL = e.Repository
+	c.setIndex(&registry.Index{Delisted: []string{e.ID}})
+	check(installed, extensionMatch{alreadyInstalled, 1})
+	if !c.delisted[e.ID] {
+		t.Fatal("missing delisting")
 	}
 }
 
@@ -230,54 +223,99 @@ func TestRegistryExternalLink(t *testing.T) {
 	}
 }
 
-func TestRegistryTabs(t *testing.T) {
+func TestRegistryToolbar(t *testing.T) {
 	for _, width := range []int{540, 1100} {
 		a := settingsApp(width)
 		a.showSettings(extensionsSettings)
-		s := a.settings
-		for _, section := range []setting{registriesSection, updatesSection, installedSection, discoverSection} {
-			a.settingsView()
-			b := s.discovery.tabs[section-discoverSection]
-			x, y := b.x+b.w/2, b.y+b.h/2
-			if got := a.settingsHit(x, y); got != section {
-				t.Fatalf("tab %d hit %d", section, got)
-			}
-			if a.settingsHit(b.x, b.y) == section {
-				t.Fatal("upper corner should be outside the slant")
-			}
-			a.settingsMouse(event{kind: evDown, x: x, y: y, button: 1})
-			if s.discovery.section != section || s.pressed != 0 {
-				t.Fatal("tabs should switch on press")
-			}
-			a.settingsMouse(event{kind: evUp, x: x, y: y, button: 1})
-		}
 		a.settingsView()
 		if a.shortcutField() == nil {
-			t.Fatal("discovery filter not focused")
+			t.Fatal("search not focused")
+		}
+		var got []setting
+		for _, c := range a.settings.controls {
+			if c.id < firstExtension {
+				continue
+			}
+			if hit := a.settingsHit(c.x+c.w/2, c.y+c.h/2); hit != c.id || c.x < 0 || c.x+c.w > width {
+				t.Fatalf("toolbar control %+v hit %v on width %d", c, hit, width)
+			}
+			got = append(got, c.id)
+		}
+		if !slices.Equal(got, []setting{extensionFilter, reloadSetting, loadFolderSetting, installSetting}) {
+			t.Fatal(got)
 		}
 	}
 }
 
-func TestRegistryAddAndRemove(t *testing.T) {
-	a := extensionApp(t)
-	a.manageExtensions()
-	a.extensionSection(registriesSection)
-	a.changeExtensionSetting(addRegistrySetting)
-	if a.picker == nil || a.picker.submit == nil {
-		t.Fatal("missing registry prompt")
+func TestWebLinkMenu(t *testing.T) {
+	a := settingsApp(1000)
+	a.showSettings(extensionsSettings)
+	e := pondListing()
+	e.Issues = e.WebURL() + "/issues"
+	e.ReadmeMarkdown = "## Usage\n\nRead the [manual](https://example.org/doc)"
+	a.extensions.catalog.byID = map[string]listing{e.ID: {Entry: e, source: registry.Official}}
+	a.showListing(e.ID)
+	a.settings.discovery.lines = readme.Render(e)
+	a.settingsView()
+	seen := 0
+	for _, c := range a.settings.controls {
+		if c.id != repoDetail && c.id != issuesDetail && c.id != firstReadmeLink {
+			continue
+		}
+		a.settingsMouse(event{kind: evDown, button: 3, x: c.x + 1, y: c.y + 5})
+		if m := a.treeMenu; m == nil || len(m.actions) != 2 || m.actions[0].label != "Open in browser" || m.actions[1].label != "Copy URL" || a.settings.pressed != 0 {
+			t.Fatal("missing link menu", m)
+		}
+		a.treeMenu = nil
+		seen++
 	}
-	const address = "https://tools.example.test/registry.json"
-	a.picker.field.set(address)
-	press(a, "Return", 0)
-	waitExtensions(t, a, "registry addition", func() bool { return a.extensions.scanning == nil })
-	if !slices.Equal(a.extensions.registries, []string{address}) {
-		t.Fatal(a.extensions.registries)
+	if seen != 3 || a.extensionLinkURL(firstReadmeLink) != "https://example.org/doc" || a.extensionLinkURL(repoDetail) != e.WebURL() || a.extensionLinkURL(issuesDetail) != e.Issues {
+		t.Fatal("wrong links")
 	}
-	a.changeExtensionSetting(firstRegistry + 1)
-	pickMenu(t, a, "Remove registry")
-	waitExtensions(t, a, "registry removal", func() bool { return a.extensions.scanning == nil })
-	if len(a.extensions.registries) != 0 || len(a.extensions.installed) != 1 {
-		t.Fatal("removing a registry changed installed extensions")
+	for _, link := range []string{"", "file:///tmp/test", "javascript:alert(1)", "https://user:pass@example.org", "https://example.org/\x00"} {
+		a.webLinkMenu(event{}, link)
+		if a.treeMenu != nil {
+			t.Fatal("accepted unsafe link", link)
+		}
+	}
+}
+
+func TestRegistryReadmeHelper(t *testing.T) {
+	bin := os.Getenv("QUACK_EXT")
+	if bin == "" {
+		t.Skip("set QUACK_EXT to the path of quack-ext")
+	}
+	real := extensionHost
+	defer func() { extensionHost = real }()
+	extensionHost = func(ctx context.Context) (*exec.Cmd, error) { return exec.CommandContext(ctx, bin, "serve"), nil }
+	e := pondListing()
+	e.Readme = "Legacy text"
+	e.ReadmeMarkdown = "# Pond\n\n## Install\n\nRead the [guide](docs/setup.md)."
+	lines := <-loadReadme(t.Context(), e)
+	if len(lines) != 5 || lines[0].Kind != "heading" || lines[2].Kind != "subheading" ||
+		len(lines[4].Parts) < 2 || lines[4].Parts[1].URL != e.WebURL()+"/blob/"+e.Commit+"/docs/setup.md" {
+		t.Fatal(lines)
+	}
+}
+
+func TestRegistryReadmeHeadingFonts(t *testing.T) {
+	a := settingsApp(1000)
+	e := pondListing()
+	e.Readme = "Pond\n\nInstall\n\nOpen Settings."
+	plain := a.layoutReadme(readme.Render(e), extensionWrap{width: 810})
+	for _, block := range plain.blocks {
+		if block.pieces[0].font != &a.ui {
+			t.Fatal("styled a plain paragraph as a heading")
+		}
+	}
+	for _, level := range []int{2, 3} {
+		e.ReadmeMarkdown = "# Pond\n\n" + strings.Repeat("#", level) + " Install\n\nOpen Settings."
+		layout := a.layoutReadme(readme.Render(e), extensionWrap{width: 810})
+		title, section, body := layout.blocks[0], layout.blocks[1], layout.blocks[2]
+		if title.pieces[0].font != &a.heading || section.pieces[0].font != a.sectionFont() ||
+			body.pieces[0].font != &a.ui || section.h <= body.h || title.h <= section.h {
+			t.Fatalf("level %d lost the README heading hierarchy", level)
+		}
 	}
 }
 
@@ -287,13 +325,16 @@ func TestRegistryDetailActions(t *testing.T) {
 	e := pondListing()
 	e.Readme = strings.Repeat("x", 60000) + "\n\nTail"
 	c := &a.extensions.catalog
-	c.sources = []string{registry.Official}
-	c.indexes = map[string]*registry.Index{registry.Official: {Extensions: []registry.Entry{e}}}
-	c.merge()
-	a.extensionSection(discoverSection)
+	c.setIndex(&registry.Index{Extensions: []registry.Entry{e}})
 	a.showListing(e.ID)
 	a.settingsView()
-	if got := strings.Join(a.settings.discovery.lines, ""); got != strings.ReplaceAll(e.Readme, "\n", "") {
+	var text strings.Builder
+	for _, block := range a.settings.discovery.readme.blocks {
+		for _, piece := range block.pieces {
+			text.WriteString(piece.text)
+		}
+	}
+	if got := text.String(); got != strings.ReplaceAll(e.Readme, "\n", "") {
 		t.Fatal("lost content while wrapping the README")
 	}
 	var install, back box
@@ -311,7 +352,7 @@ func TestRegistryDetailActions(t *testing.T) {
 	for _, kind := range []int{evDown, evUp} {
 		a.settingsMouse(event{kind: kind, x: back.x + back.w/2, y: back.y + back.h/2, button: 1})
 	}
-	if !a.settings.browsing() || a.settings.discovery.section != discoverSection {
+	if !a.settings.browsing() {
 		t.Fatal("Back did not return to discovery")
 	}
 }
@@ -340,6 +381,28 @@ func TestRegistryScreenshotDPI(t *testing.T) {
 		if x != dpi.px(220) {
 			t.Fatalf("scale %v: screenshot width %d", dpi, x)
 		}
+	}
+}
+
+func TestRegistryFullWidthScreenshot(t *testing.T) {
+	a := settingsApp(1100)
+	a.scale = 2
+	src := image.NewNRGBA(image.Rect(0, 0, 1620, 1192))
+	tiles := extensionTiles(src, 1620)
+	area := 0
+	for _, tile := range tiles {
+		if tile.Stride > 1024 || tile.Rect.Dy() > 1024 {
+			t.Fatal("atlas overflow", tile.Rect)
+		}
+		area += tile.Rect.Dx() * tile.Rect.Dy()
+	}
+	if area != 1620*1192 {
+		t.Fatal("lost tiles", area)
+	}
+	a.extensions.catalog.images = map[registryImageKey][]*image.NRGBA{{"large", 1620}: tiles}
+	e := listing{Entry: registry.Entry{Screenshots2x: map[string]string{"small": "large"}}}
+	if got := a.listingScreenshot(e, "small", settingsColumn{w: 810}, false); got != 596 {
+		t.Fatal("wrong logical height", got)
 	}
 }
 

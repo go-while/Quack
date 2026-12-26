@@ -21,8 +21,6 @@ import (
 	"golang.org/x/image/draw"
 )
 
-const maxRegistries = 8
-
 type listing struct {
 	registry.Entry
 	source, search string
@@ -31,9 +29,6 @@ type listing struct {
 func (e listing) provenance() string {
 	if e.source == registry.Official {
 		return "Official registry"
-	}
-	if e.source != "" {
-		return "Community registry · " + e.source
 	}
 	return "Unlisted"
 }
@@ -54,21 +49,19 @@ type registryResult struct {
 }
 
 type catalog struct {
-	sources    []string
-	indexes    map[string]*registry.Index
-	problems   map[string]string
-	cached     map[string]bool
-	entries    []listing
-	byID       map[string]listing
-	delisted   map[string]bool
-	results    chan registryResult
-	remaining  int
-	ctx        context.Context
-	cancel     context.CancelFunc
-	images     map[registryImageKey][]*image.NRGBA
-	imageBytes int
-	loaded     chan registryImage
-	pending    int
+	unavailable bool
+	entries     []listing
+	byID        map[string]listing
+	delisted    map[string]bool
+	results     chan registryResult
+	refreshing  bool
+	ctx         context.Context
+	cancel      context.CancelFunc
+	images      map[registryImageKey][]*image.NRGBA
+	order       []registryImageKey
+	imageBytes  int
+	loaded      chan registryImage
+	pending     int
 }
 
 func (c *catalog) stop() {
@@ -78,30 +71,17 @@ func (c *catalog) stop() {
 	*c = catalog{}
 }
 
-func (c *catalog) merge() {
-	c.entries = nil
-	c.byID = make(map[string]listing)
-	c.delisted = make(map[string]bool)
-	// Source order, never request completion order, decides conflicts. A
-	// tombstone also reserves its ID against lower priority registries.
-	for _, source := range c.sources {
-		idx := c.indexes[source]
-		if idx == nil {
-			continue
-		}
-		for _, id := range idx.Delisted {
-			if _, exists := c.byID[id]; !exists {
-				c.delisted[id] = true
-			}
-		}
-		for _, e := range idx.Extensions {
-			if _, exists := c.byID[e.ID]; exists || c.delisted[e.ID] {
-				continue
-			}
-			l := listing{e, source, strings.ToLower(strings.Join([]string{e.Name, e.ID, e.Author, e.Description, e.Repository, strings.Join(e.Categories, " ")}, " "))}
-			c.byID[e.ID] = l
-			c.entries = append(c.entries, l)
-		}
+func (c *catalog) setIndex(idx *registry.Index) {
+	c.entries = make([]listing, 0, len(idx.Extensions))
+	c.byID = make(map[string]listing, len(idx.Extensions))
+	c.delisted = make(map[string]bool, len(idx.Delisted))
+	for _, id := range idx.Delisted {
+		c.delisted[id] = true
+	}
+	for _, e := range idx.Extensions {
+		l := listing{e, registry.Official, strings.ToLower(strings.Join([]string{e.Name, e.ID, e.Author, e.Description, e.Repository, strings.Join(e.Categories, " ")}, " "))}
+		c.byID[e.ID] = l
+		c.entries = append(c.entries, l)
 	}
 	slices.SortStableFunc(c.entries, func(a, b listing) int { return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)) })
 }
@@ -199,32 +179,16 @@ func readRegistry(ctx context.Context, address string, results chan<- registryRe
 	postWake()
 }
 
-func registryURLs(additional []string) []string {
-	sources := []string{registry.Official}
-	for _, s := range additional {
-		if registry.ValidURL(s) && !slices.Contains(sources, s) && len(sources) <= maxRegistries {
-			sources = append(sources, s)
-		}
-	}
-	return sources
-}
-
 func (a *app) refreshRegistry() {
 	x := &a.extensions
 	c := &x.catalog
 	c.stop()
-	c.sources = registryURLs(x.registries)
-	c.indexes = make(map[string]*registry.Index)
-	c.problems = make(map[string]string)
-	c.cached = make(map[string]bool)
 	c.ctx, c.cancel = context.WithCancel(context.Background())
-	c.results = make(chan registryResult, 2*len(c.sources))
-	c.remaining = len(c.sources)
+	c.results = make(chan registryResult, 2) // cached and fresh
+	c.refreshing = true
 	c.images = make(map[registryImageKey][]*image.NRGBA)
 	c.loaded = make(chan registryImage, 3)
-	for _, address := range c.sources {
-		go readRegistry(c.ctx, address, c.results)
-	}
+	go readRegistry(c.ctx, registry.Official, c.results)
 	a.paint = true
 }
 
@@ -236,49 +200,63 @@ func (a *app) pollRegistry() {
 		return
 	}
 	if s != nil && s.group == extensionsSettings && a.win != nil && x.scanned && x.scanning == nil && a.clearingCaches == nil &&
-		(c.ctx == nil || !slices.Equal(c.sources, registryURLs(x.registries))) {
+		c.ctx == nil {
 		a.refreshRegistry()
 	}
 	// Keep the entry under a pressed button stable until release.
 	if s != nil && s.pressed >= firstExtension {
 		return
 	}
+	if s != nil && s.discovery.loading != nil {
+		d := &s.discovery
+		select {
+		case d.lines = <-d.loading:
+			d.loading, d.readme = nil, nil
+			a.paint = true
+		default:
+		}
+	}
 	changed := false
 	for {
 		select {
 		case r := <-c.results:
 			if !r.cached {
-				c.remaining--
+				c.refreshing = false
 			}
 			if r.index != nil {
-				c.indexes[r.url] = r.index
-				c.cached[r.url] = r.cached
+				c.setIndex(r.index)
 				changed = true
 			}
 			if r.problem != "" {
-				c.problems[r.url] = r.problem
+				c.unavailable = true
 			}
 			a.paint = true
 		case im := <-c.loaded:
 			c.pending--
-			if len(c.images) > 128 || c.imageBytes > 32<<20 {
-				clear(c.images)
-				c.imageBytes = 0
-				clear(a.avatarTiles)
+			// A high-DPI screenshot can take up most of the budget. Evict
+			// older images first, without dropping other in-flight requests.
+			for len(c.order) > 0 && (len(c.order) >= 128 || c.imageBytes > 32<<20) {
+				key := c.order[0]
+				c.order = c.order[1:]
+				for _, tile := range c.images[key] {
+					c.imageBytes -= len(tile.Pix)
+					delete(a.avatarTiles, avatarTile{tile, key.size})
+				}
+				delete(c.images, key)
 			}
+			c.order = append(c.order, im.key)
 			c.images[im.key] = im.tiles
 			for _, tile := range im.tiles {
 				c.imageBytes += len(tile.Pix)
 			}
 			a.paint = true
 		default:
-			if changed {
-				c.merge()
-				if s != nil && s.group == extensionsSettings {
-					s.controls = nil
-					if s.focus >= firstListing {
-						s.focus = 0
-					}
+			if changed && s != nil && s.group == extensionsSettings {
+				s.controls = nil
+				d := &s.discovery
+				d.lines, d.loading, d.readme = nil, nil, nil
+				if s.focus >= firstListing {
+					s.focus = 0
 				}
 			}
 			return
@@ -297,6 +275,10 @@ type registryImage struct {
 }
 
 func readRegistryImage(ctx context.Context, source, hash string) image.Image {
+	return readRegistryPNG(ctx, source, hash, registry.MaxScreenshot)
+}
+
+func readRegistryPNG(ctx context.Context, source, hash string, maxEdge int) image.Image {
 	// Content addresses are validated when the index is read. No third-party
 	// tracking URLs, SVG, remote HTML or redirects are followed.
 	valid := func(b []byte) bool { return len(b) <= registry.MaxImage && fmt.Sprintf("%x", sha256.Sum256(b)) == hash }
@@ -311,7 +293,7 @@ func readRegistryImage(ctx context.Context, source, hash string) image.Image {
 		}
 		cacheData(ctx, key, b)
 	}
-	return decodeExtensionImage(b, false)
+	return decodeExtensionImage(b, false, maxEdge)
 }
 
 // Folder installs and direct Git installs can have icons without a registry.
@@ -337,19 +319,15 @@ func readExtensionIcon(dir, name string) image.Image {
 	if err != nil || len(b) > limit {
 		return nil
 	}
-	return decodeExtensionImage(b, true)
+	return decodeExtensionImage(b, true, 8192)
 }
 
-func decodeExtensionImage(b []byte, local bool) image.Image {
+func decodeExtensionImage(b []byte, local bool, maxEdge int) image.Image {
 	cfg, format, err := image.DecodeConfig(bytes.NewReader(b))
 	if err != nil || format != "png" && !(local && format == "jpeg") {
 		return nil
 	}
-	if local {
-		if cfg.Width > 8192 || cfg.Height > 8192 || cfg.Width*cfg.Height > 16<<20 {
-			return nil
-		}
-	} else if max(cfg.Width, cfg.Height) > registry.MaxScreenshot {
+	if max(cfg.Width, cfg.Height) > maxEdge || cfg.Width*cfg.Height > 16<<20 {
 		return nil
 	}
 	src, _, err := image.Decode(bytes.NewReader(b))
@@ -359,24 +337,30 @@ func decodeExtensionImage(b []byte, local bool) image.Image {
 	return src
 }
 
-// Scale once on the loader thread before splitting. Each strip needs its own
-// packed rows for the atlas, but keeps its original x coordinate for painting.
+// Scale once on the loader thread. The atlas holds 1024 rows of 1024
+// bytes. Retain each tile's original coordinates for pixel-aligned drawing.
 func extensionTiles(src image.Image, size int) []*image.NRGBA {
 	if src == nil {
 		return nil
 	}
 	w, h := src.Bounds().Dx(), src.Bounds().Dy()
 	dst := image.NewNRGBA(image.Rect(0, 0, max(1, w*size/max(w, h)), max(1, h*size/max(w, h))))
-	draw.CatmullRom.Scale(dst, dst.Rect, src, src.Bounds(), draw.Src, nil)
-	const strip = 256 // 1024 bytes per atlas row
-	if dst.Rect.Dx() <= strip {
+	if max(w, h) == size {
+		draw.Draw(dst, dst.Rect, src, src.Bounds().Min, draw.Src)
+	} else {
+		draw.CatmullRom.Scale(dst, dst.Rect, src, src.Bounds(), draw.Src, nil)
+	}
+	const tw, th = 256, 1024
+	if dst.Rect.Dx() <= tw && dst.Rect.Dy() <= th {
 		return []*image.NRGBA{dst}
 	}
 	var tiles []*image.NRGBA
-	for x := 0; x < dst.Rect.Dx(); x += strip {
-		tile := image.NewNRGBA(image.Rect(x, 0, min(x+strip, dst.Rect.Dx()), dst.Rect.Dy()))
-		draw.Draw(tile, tile.Rect, dst, tile.Rect.Min, draw.Src)
-		tiles = append(tiles, tile)
+	for y := 0; y < dst.Rect.Dy(); y += th {
+		for x := 0; x < dst.Rect.Dx(); x += tw {
+			tile := image.NewNRGBA(image.Rect(x, y, min(x+tw, dst.Rect.Dx()), min(y+th, dst.Rect.Dy())))
+			draw.Draw(tile, tile.Rect, dst, tile.Rect.Min, draw.Src)
+			tiles = append(tiles, tile)
+		}
 	}
 	return tiles
 }
@@ -404,13 +388,42 @@ func (a *app) listingImage(b box, source, hash string) {
 
 // Load only visible icons and screenshots at the current display scale.
 func (a *app) extensionImage(b box, source string, load func(context.Context) image.Image) {
+	a.drawExtensionImage(b, registryImageKey{source, a.px(min(b.w, b.h))}, load)
+}
+
+// The column is in logical units. Load and draw at the physical display
+// width, using the high-resolution asset when the display needs it.
+func (a *app) listingScreenshot(e listing, hash string, c settingsColumn, paint bool) int {
+	source := hash
+	if hi := e.Screenshots2x[hash]; hi != "" && a.scale > 1 {
+		source = hi
+	}
+	key := registryImageKey{source, min(2*registry.MaxScreenshot, a.px(c.w))}
+	height := c.w * 2 / 3
+	if tiles := a.extensions.catalog.images[key]; len(tiles) > 0 {
+		height = max(1, a.logical(tiles[len(tiles)-1].Rect.Max.Y))
+	}
+	if paint {
+		b := box{c.x, c.y, c.w, height}
+		a.drawExtensionImage(b, key, func(ctx context.Context) image.Image {
+			if source != hash {
+				if img := readRegistryPNG(ctx, e.source, source, 2*registry.MaxScreenshot); img != nil {
+					return img
+				}
+			}
+			return readRegistryImage(ctx, e.source, hash)
+		})
+	}
+	return height
+}
+
+func (a *app) drawExtensionImage(b box, key registryImageKey, load func(context.Context) image.Image) {
 	if b.y+b.h < a.barHeight() || b.y > a.h {
 		return
 	}
 	c := &a.extensions.catalog
-	key := registryImageKey{source, min(1024, a.px(min(b.w, b.h)))}
 	tiles, ok := c.images[key]
-	if !ok && source != "" && c.ctx != nil && c.pending < 3 {
+	if !ok && key.source != "" && c.ctx != nil && c.pending < 3 {
 		c.images[key] = nil
 		c.pending++
 		ctx, ch := c.ctx, c.loaded
@@ -428,7 +441,11 @@ func (a *app) extensionImage(b box, source string, load func(context.Context) im
 	}
 	end := tiles[len(tiles)-1].Rect.Max
 	left, top := a.drawX(b.x+b.w/2)-end.X/2, a.drawY(b.y+b.h/2)-end.Y/2
+	clip := a.pixelClip()
 	for _, img := range tiles {
+		if top+img.Rect.Max.Y <= clip.y || top+img.Rect.Min.Y >= clip.y+clip.h {
+			continue
+		}
 		tile := avatarTile{img, key.size}
 		at := a.avatarTiles[tile]
 		if at.w == 0 {
@@ -436,6 +453,6 @@ func (a *app) extensionImage(b box, source string, load func(context.Context) im
 			a.avatarTiles[tile] = at
 		}
 		// Submit before the next strip can fill and reset the atlas.
-		a.emit(left+img.Rect.Min.X, top, at.w, at.h, at.x, at.y, a.fg)
+		a.emit(left+img.Rect.Min.X, top+img.Rect.Min.Y, at.w, at.h, at.x, at.y, a.fg)
 	}
 }

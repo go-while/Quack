@@ -530,3 +530,21 @@ func TestMoveJobKeepsLiveEdits(t *testing.T) {
 		t.Fatal("stale draft after rename")
 	}
 }
+
+func TestWebLinkDocumentMenu(t *testing.T) {
+	a := scrollApp()
+	a.h = 500
+	d := a.doc()
+	const link = "https://example.org/a_(b)?x=y#here"
+	d.root = tiny("See [docs](" + link + ").")
+	d.saved = d.root
+	if got := documentLink(d.root, 19); got != link || documentLink(d.root, 3) != "" {
+		t.Fatal(got)
+	}
+	a.openEditorMenu(a.codeX()+19*a.cw, a.editorList().origin()+a.lh/2)
+	m := a.treeMenu
+	if m.count() != 5 || m.action(0).label != "Open in browser" || m.action(1).label != "Copy URL" || m.action(2).label != "Copy" || !m.divider(2) {
+		t.Fatalf("wrong menu %+v", m)
+	}
+	a.treeMenuLayout()
+}

@@ -6,6 +6,8 @@ on:
     paths:
       - cmd/quack-registry/**
       - internal/registry/**
+      - internal/markdown/**
+      - internal/readme/**
       - .github/workflows/extensions.yml
   schedule:
     - cron: '47 */4 * * *'

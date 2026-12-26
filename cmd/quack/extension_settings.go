@@ -14,18 +14,13 @@ const (
 	loadFolderSetting setting = firstExtension + iota
 	installSetting
 	reloadSetting
-	discoverSection
-	installedSection
-	updatesSection
-	registriesSection
-	addRegistrySetting
 	extensionFilter
 	backListing
 	installDetail
 	repoDetail
 	issuesDetail
-	firstRegistry
-	firstInstalled = firstRegistry + maxRegistries + 1
+	copyCommitDetail
+	firstInstalled
 )
 
 const (
@@ -34,14 +29,15 @@ const (
 	updateControl
 	permissionsControl
 	detailsControl
+	sourceControl
 	extensionControls
 )
 
 const (
-	extensionsTop  = 74
-	extensionsHead = 48 // the title, when it needs its own row above the buttons
+	extensionsTop  = 58
+	extensionsHead = 50 // stack the search field and toolbar on narrow windows
 	extensionLine  = 20
-	extensionEnd   = 62 // the toggle below the text, and the space after it
+	extensionEnd   = 66 // controls and space below the card
 )
 
 type extensionWrap struct {
@@ -70,7 +66,8 @@ type extensionLines struct {
 	name  []string
 	about string // beside the name, or empty if it is in the notes
 	notes []string
-	top   int // where the text starts below the row
+	top   int // top padding
+	extra int // narrow window or changed permissions
 	width int
 }
 
@@ -94,39 +91,52 @@ func (a *app) extensionButtons(v *installedExtension) []extensionAction {
 		return append([]extensionAction{{"Unload", removeControl}}, list...)
 	}
 	if v.source.URL != "" {
-		return append([]extensionAction{{"Uninstall", removeControl}, {"Update", updateControl}}, list...)
+		e := a.extensions.catalog.byID[v.ID]
+		if e.update(v) || !e.sameRepo(v) && !a.extensions.catalog.delisted[v.ID] {
+			list = append([]extensionAction{{"Update", updateControl}}, list...)
+		}
+		return append([]extensionAction{{"Uninstall", removeControl}}, list...)
 	}
 	return list
 }
 
 func (a *app) extensionRow(v *installedExtension, c settingsColumn) (t extensionLines) {
-	t.width = c.w - 44
-	if beside := t.width - len(a.extensionButtons(v))*(extensionButton+c.gap()); beside >= 320 {
-		t.width = beside
-	} else {
-		t.top = 40 // below the buttons
+	t.top, t.width = 14, c.w-92
+	if a.session != nil && a.root != "" && a.remote == nil {
+		if c.w < 245+len(a.extensionButtons(v))*(extensionButton+c.gap()) {
+			t.extra = 42
+		}
+		if a.Extensions[v.ID] != "" && !a.extensionAllowed(v) {
+			t.extra += 20
+		}
 	}
+	e := a.extensions.catalog.byID[v.ID]
 	about := v.Version
-	if v.source.URL != "" {
+	if e.update(v) {
+		about += " · " + e.Version + " available"
+	} else if v.source.URL != "" && !e.sameRepo(v) {
 		about += " · " + v.source.short()
 	}
 	t.name = a.wrapExtension(&a.strong, extensionText(v.Name, 1000), t.width)
 	if last := t.name[len(t.name)-1]; a.width(&a.strong, last)+extensionGap+a.width(&a.small, about) <= t.width {
 		t.about, about = about, ""
 	}
-	e := a.extensions.catalog.byID[v.ID]
 	source := "Unlisted"
 	author, categories := v.Author, v.Categories
 	if e.sameRepo(v) {
-		source = e.provenance()
+		source = ""
 		author, categories = e.Author, e.Categories
 	} else if a.extensions.catalog.delisted[v.ID] {
 		source = "Delisted · review before use"
 	}
-	if v.source.URL != "" {
-		source += " · " + v.source.URL
+	if v.source.URL != "" && !e.sameRepo(v) {
+		if !registry.WebLink(v.source.URL) {
+			source += " · " + v.source.URL
+		}
+	} else if v.linked {
+		source = "Local folder · " + v.dir
 	}
-	for _, s := range []string{about, extensionText(v.Description, 10000), strings.Trim(strings.Join(append([]string{author}, categories...), " · "), " ·"), source} {
+	for _, s := range []string{about, strings.Trim(strings.Join(append([]string{author}, categories...), " · "), " ·"), extensionText(v.Description, 10000), source} {
 		if s != "" {
 			t.notes = append(t.notes, a.wrapExtension(&a.small, s, t.width)...)
 		}
@@ -135,11 +145,11 @@ func (a *app) extensionRow(v *installedExtension, c settingsColumn) (t extension
 }
 
 func (t extensionLines) height() int {
-	return t.top + (len(t.name)+len(t.notes))*extensionLine + extensionEnd
+	return t.top + max(54, (len(t.name)+len(t.notes))*extensionLine) + extensionEnd + t.extra
 }
 
 func (c settingsColumn) extensionsTop() int {
-	if c.w < 620 {
+	if c.w < 700 {
 		return extensionsTop + extensionsHead
 	}
 	return extensionsTop
@@ -155,108 +165,71 @@ func (a *app) extensionActionButton(b box, id setting, icon symbol, label string
 }
 
 func (a *app) extensionsHeight(c settingsColumn) int {
-	x := &a.extensions
-	h := c.extensionsTop() + a.extensionTabsHeight()
-	if a.settings != nil && a.settings.discovery.section == registriesSection {
-		return h + a.registrySettings(c, false)
+	if a.settings != nil && a.settings.discovery.detail != "" {
+		return a.listingDetails(c, false)
 	}
-	if a.settings != nil && (a.settings.browsing() || a.settings.discovery.detail != "") {
-		return h + a.discoveryHeight(c)
-	}
-	for _, problem := range x.problems {
-		h += len(a.extensionProblem(problem, c)) * extensionLine
-	}
-	for _, v := range x.installed {
-		h += a.extensionRow(v, c).height()
-	}
-	if len(x.installed) == 0 {
-		h += extensionEnd
-	}
-	return h
+	return a.extensionOverview(c, false)
 }
 
 func (a *app) extensionSettings(c settingsColumn) {
-	x, s := &a.extensions, a.settings
-	a.label(&a.strong, c.x, c.y+16, "Quack Extensions", a.fg)
-	note := "Off until you use one"
-	if x.client != nil {
-		note = "Running in the background"
-	}
-	if a.remote != nil {
-		note = "Not available in SSH projects"
-	}
-	a.note(c.x, c.y+34, note, a.dim)
-	// Give the longest label the space saved by the short Reload label.
-	w := min(134, (c.w-2*c.gap())/3)
-	y := c.y + c.extensionsTop() - extensionsTop
-	install := box{c.x + c.w - w - 24, y, w + 24, 38}
-	load := box{install.x - c.gap() - w, y, w, 38}
-	reload := box{load.x - c.gap() - (w - 24), y, w - 24, 38}
-	a.extensionActionButton(install, installSetting, iconBranch, "Install from Git", plainAction)
-	a.extensionActionButton(reload, reloadSetting, iconReset, "Reload", plainAction)
-	a.extensionActionButton(load, loadFolderSetting, iconFolderOpen, "Load folder", plainAction)
-	c.y += c.extensionsTop()
-	a.drawExtensionTabs(c)
-	c.y += a.extensionTabsHeight()
-	if s.discovery.section == registriesSection {
-		a.registrySettings(c, true)
+	if a.settings.discovery.detail != "" {
+		a.listingDetails(c, true)
 		return
 	}
-	if s.browsing() || s.discovery.detail != "" {
-		a.discoverySettings(c)
-		return
+	a.extensionOverview(c, true)
+}
+
+func (a *app) installedRow(c settingsColumn, i int, v *installedExtension, t extensionLines, update bool) {
+	id := firstInstalled + setting(i)*extensionControls
+	a.rounded(box{c.x, c.y, c.w, t.height() - 12}, 10, a.bg.mix(a.fg, 13))
+	a.installedIcon(box{c.x + 14, c.y + t.top, 50, 50}, v)
+	left, y := c.x+78, c.y+t.top+13
+	end := left
+	for _, line := range t.name {
+		end = a.label(&a.strong, left, y, line, a.fg)
+		y += extensionLine
 	}
-	for _, problem := range x.problems {
-		a.badge(c.x+8, c.y, 8, iconWarning, a.red)
-		for _, line := range a.extensionProblem(problem, c) {
-			a.note(c.x+24, c.y+4, line, a.red)
-			c.y += extensionLine
-		}
+	accent := a.dim
+	if update {
+		accent = a.teal
 	}
-	if len(x.installed) == 0 {
-		text := "Install an extension from Git or load its folder"
-		if !x.scanned || x.scanning != nil {
-			text = "Loading…"
-		}
-		a.text(c.x, c.y+22, text, a.dim)
+	a.note(end+extensionGap, y-extensionLine, t.about, accent)
+	for _, line := range t.notes {
+		a.note(left, y, line, a.dim)
+		y += extensionLine
 	}
-	for i, v := range x.installed {
-		a.fill(c.x, c.y-4, c.w, 1, a.border)
-		id := firstInstalled + setting(i)*extensionControls
-		width := min(extensionButton, (c.w+c.gap())/len(a.extensionButtons(v))-c.gap())
-		b := box{c.x + c.w - width, c.y + 8, width, 32}
-		for _, v := range a.extensionButtons(v) {
-			a.actionButton(b, v.label, plainAction, a.control(id+v.id, b), s.pressed == id+v.id)
-			b.x -= width + c.gap()
+	if a.extensionLinkURL(id+sourceControl) != "" {
+		a.detailLink(left+a.width(&a.small, t.notes[len(t.notes)-1])+16, y-extensionLine-17, id+sourceControl, "Repository")
+	}
+	actions := a.extensionButtons(v)
+	width := min(extensionButton, (c.w-28+c.gap())/len(actions)-c.gap())
+	bottom := c.y + t.height() - 56
+	b := box{c.x + c.w - 14 - width, bottom, width, 32}
+	for _, action := range actions {
+		kind := plainAction
+		if action.id == updateControl && update {
+			kind = primaryAction
 		}
-		t := a.extensionRow(v, c)
-		y := c.y + t.top + 22
-		a.installedIcon(box{c.x, y - 15, 32, 32}, v)
-		end := 0
-		for _, line := range t.name {
-			end = a.label(&a.strong, c.x+44, y, line, a.fg)
-			y += extensionLine
+		a.actionButton(b, action.label, kind, a.control(id+action.id, b), a.settings.pressed == id+action.id)
+		b.x -= width + c.gap()
+	}
+	if a.session != nil && a.root != "" && a.remote == nil {
+		item := settingToggle{id: id, label: "Allow in this project", on: a.extensionAllowed(v)}
+		top := bottom - 4 - t.extra
+		a.toggleRow(box{c.x + 14, top, 205, 40}, item)
+		if saved := a.Extensions[v.ID]; saved != "" && !item.on {
+			a.note(c.x+14, top+48, "It has changed · Allow it again", a.gold)
 		}
-		a.note(end+extensionGap, y-extensionLine, t.about, a.dim)
-		for _, line := range t.notes {
-			a.note(c.x+44, y, line, a.dim)
-			y += extensionLine
-		}
-		if a.session != nil && a.root != "" && a.remote == nil {
-			item := settingToggle{id: id, label: "Allow in this project", on: a.extensionAllowed(v)}
-			b := box{c.x, y - 12, c.w / 2, 40}
-			a.toggleRow(b, item)
-			if saved := a.Extensions[v.ID]; saved != "" && !item.on {
-				a.note(b.x+b.w+8, b.y+24, "It has changed · Allow it again", a.gold)
-			}
-		}
-		c.y += t.height()
 	}
 }
 
 func (a *app) changeExtensionSetting(id setting) {
 	s := a.settings
 	c := &a.extensions.catalog
+	if address := a.extensionLinkURL(id); address != "" {
+		a.openWebLink(address)
+		return
+	}
 	if id >= firstListing {
 		i := int(id-firstListing) / 2
 		if i < len(c.entries) {
@@ -270,26 +243,23 @@ func (a *app) changeExtensionSetting(id setting) {
 		return
 	}
 	switch id {
-	case discoverSection, installedSection, updatesSection, registriesSection:
-		a.extensionSection(id)
-		return
-	case addRegistrySetting:
-		a.addRegistry()
-		return
 	case extensionFilter:
 		return
 	case backListing:
 		a.showListing("")
 		return
-	case installDetail, repoDetail, issuesDetail:
+	case installDetail:
 		if e, ok := c.byID[s.discovery.detail]; ok {
-			switch id {
-			case installDetail:
-				a.installListing(e)
-			case repoDetail:
-				a.openHoverLink(e.WebURL())
-			case issuesDetail:
-				a.openHoverLink(e.Issues)
+			a.installListing(e)
+		}
+		return
+	case copyCommitDetail:
+		if e, ok := c.byID[s.discovery.detail]; ok {
+			if copyText(e.Commit) {
+				s.discovery.copied = e.Commit
+				a.paint = true
+			} else {
+				a.copyFailed("the commit ID")
 			}
 		}
 		return
@@ -307,10 +277,6 @@ func (a *app) changeExtensionSetting(id setting) {
 		return
 	}
 	if id < firstInstalled {
-		sources := registryURLs(a.extensions.registries)
-		if i := int(id - firstRegistry); i > 0 && i < len(sources) {
-			a.removeRegistry(sources[i])
-		}
 		return
 	}
 	i := int((id - firstInstalled) / extensionControls)
@@ -346,12 +312,12 @@ func (a *app) changeExtensionSetting(id setting) {
 			return
 		}
 		a.askUninstall(x)
-		return
-	}
-	if a.extensionAllowed(x) {
-		a.disallowExtension(x)
-	} else {
-		a.askExtension(x, func() {})
+	case allowControl:
+		if a.extensionAllowed(x) {
+			a.disallowExtension(x)
+		} else {
+			a.askExtension(x, func() {})
+		}
 	}
 }
 

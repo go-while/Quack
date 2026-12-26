@@ -19,6 +19,7 @@ import (
 
 const (
 	Official      = "https://quackeditor.com/extensions/registry.json"
+	MaxReadme     = 64 << 10
 	MaxBytes      = 8 << 20
 	MaxImage      = 2 << 20
 	MaxScreenshot = 1200
@@ -31,23 +32,24 @@ type Index struct {
 }
 
 type Entry struct {
-	ID            string            `json:"id"`
-	Name          string            `json:"name"`
-	Version       string            `json:"version"`
-	API           int               `json:"api"`
-	Description   string            `json:"description"`
-	Author        string            `json:"author"`
-	License       string            `json:"license"`
-	Categories    []string          `json:"categories"`
-	Repository    string            `json:"repository"`
-	Issues        string            `json:"issues,omitempty"`
-	Commit        string            `json:"commit"`
-	Tag           string            `json:"tag,omitempty"`
-	Stars         int               `json:"stars,omitempty"`
-	Readme        string            `json:"readme,omitempty"` // inert text, including newlines
-	Icon          string            `json:"icon,omitempty"`   // sha256 of a PNG in images/
-	Screenshots   []string          `json:"screenshots,omitempty"`
-	Screenshots2x map[string]string `json:"screenshots2x,omitempty"` // normal digest to high-resolution digest
+	ID             string            `json:"id"`
+	Name           string            `json:"name"`
+	Version        string            `json:"version"`
+	API            int               `json:"api"`
+	Description    string            `json:"description"`
+	Author         string            `json:"author"`
+	License        string            `json:"license"`
+	Categories     []string          `json:"categories"`
+	Repository     string            `json:"repository"`
+	Issues         string            `json:"issues,omitempty"`
+	Commit         string            `json:"commit"`
+	Tag            string            `json:"tag,omitempty"`
+	Stars          int               `json:"stars,omitempty"`
+	Readme         string            `json:"readme,omitempty"`         // inert text, including newlines
+	ReadmeMarkdown string            `json:"readmeMarkdown,omitempty"` // source at Commit
+	Icon           string            `json:"icon,omitempty"`           // sha256 of a PNG in images/
+	Screenshots    []string          `json:"screenshots,omitempty"`
+	Screenshots2x  map[string]string `json:"screenshots2x,omitempty"` // normal digest to high-resolution digest
 }
 
 var (
@@ -122,7 +124,7 @@ func (e Entry) valid() bool {
 	if !extbridge.ValidID(e.ID) || !version.MatchString(e.Version) || e.API < 1 || e.API > 9999 ||
 		!ValidURL(e.Repository) || !ValidCommit(e.Commit) || e.Issues != "" && !ValidURL(e.Issues) ||
 		len(e.Name) > 40 || strings.TrimSpace(e.Name) == "" || len(e.Description) > 2048 || len(e.Author) > 120 || len(e.License) > 120 ||
-		len(e.Tag) > 80 || e.Stars < 0 || len(e.Categories) > 10 || len(e.Readme) > 64<<10 || len(e.Screenshots) > 6 ||
+		len(e.Tag) > 80 || e.Stars < 0 || len(e.Categories) > 10 || len(e.Readme) > MaxReadme || len(e.ReadmeMarkdown) > MaxReadme || len(e.Screenshots) > 6 ||
 		e.Icon != "" && !digest.MatchString(e.Icon) {
 		return false
 	}
@@ -146,7 +148,9 @@ func (e Entry) valid() bool {
 			return false
 		}
 	}
-	return !strings.ContainsFunc(e.Readme, func(r rune) bool { return r != '\n' && unsafe(r) })
+	return !strings.ContainsFunc(e.ReadmeMarkdown, func(r rune) bool {
+		return r != '\n' && r != '\r' && r != '\t' && unsafe(r)
+	}) && !strings.ContainsFunc(e.Readme, func(r rune) bool { return r != '\n' && unsafe(r) })
 }
 
 // Reject a broken refresh as a unit so it cannot evict a good disk cache.

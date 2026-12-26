@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/QuackEditor/Quack/internal/readme"
 	"github.com/QuackEditor/Quack/internal/registry"
 )
 
@@ -40,7 +41,7 @@ func TestDirectory(t *testing.T) {
 	if strings.Contains(detail, "<script>alert") || strings.Contains(detail, "ZgotmplZ") {
 		t.Fatal("unsafe or blocked markup")
 	}
-	if strings.Count(detail, "srcset=") != 1 || !strings.Contains(detail, hi+".png 2x") ||
+	if strings.Contains(detail, e.Screenshots[0]+".png") || !strings.Contains(detail, `id="screenshot"`) ||
 		strings.Count(detail, hi+".png") != 2 || strings.Count(detail, e.Screenshots[1]+".png") != 2 {
 		t.Fatal("expected 2x source and full-size link only for the first screenshot")
 	}
@@ -57,7 +58,7 @@ func TestDirectory(t *testing.T) {
 	if strings.Count(detail, `aria-label="Copy `) != 2 || strings.Contains(detail, ">Copy URL<") {
 		t.Fatal("expected labeled copy icons for the commit and Git URL")
 	}
-	for _, want := range []string{"&lt;script&gt;", "quack://extensions/install?", e.Commit, e.Repository, "/images/" + e.Screenshots[0] + ".png", "https://quackeditor.com/extensions/duck.pond/"} {
+	for _, want := range []string{"&lt;script&gt;", "quack://extensions/install?", e.Commit, e.Repository, "directory.js?v=", "directory.css?v=", "/images/" + hi + ".png", "https://quackeditor.com/extensions/duck.pond/"} {
 		if !strings.Contains(detail, want) {
 			t.Error("missing", want)
 		}
@@ -70,12 +71,59 @@ func TestDirectory(t *testing.T) {
 		strings.Index(home, "GitHub") > strings.Index(home, "/extensions/") || strings.Index(home, "/extensions/") > strings.Index(home, "Support") {
 		t.Fatal("expected GitHub, updated Extensions link, then Support")
 	}
+	idx.Extensions[0].ReadmeMarkdown = "# Pond\n\n## Install\n\n### Setup\n\nRead [docs](src/main.ts).\n\n3. First\n4. Second\n\n<script>alert(1)</script>"
+	if err := generateSite(&idx, root); err != nil {
+		t.Fatal(err)
+	}
+	html := read("extensions/duck.pond/index.html")
+	for _, want := range []string{"<h2>Pond</h2>", "<h3>Install</h3>", "<h4>Setup</h4>", e.WebURL() + "/blob/" + e.Commit + "/src/main.ts", `<ol start="3">`, "<li>Second</li>"} {
+		if !strings.Contains(html, want) {
+			t.Error("missing", want)
+		}
+	}
+	if strings.Contains(html, "alert(1)") {
+		t.Fatal("included HTML or legacy content")
+	}
 	idx.Extensions = nil
 	if err := generateSite(&idx, root); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(root, "extensions", e.ID)); !os.IsNotExist(err) || strings.Contains(read("extensions/sitemap.xml"), e.ID) {
 		t.Fatal("delisted page survived")
+	}
+}
+
+func TestReadme(t *testing.T) {
+	e := registry.Entry{ReadmeMarkdown: "# Pond\n\n## Usage\n\n**Bold** and *italics* with `code` and ~~gone~~. [Docs](https://example.org/doc) [No](javascript:alert)\n\n- Item\n\n> Quote\n\n|Name|Value|\n|---|---|\n|A|`B`|\n\n```go\n<test>\n```"}
+	kinds := []string{}
+	var spans []registry.ReadmeSpan
+	for _, line := range readme.Render(e) {
+		if line.Kind != "space" {
+			kinds = append(kinds, line.Kind)
+		}
+		if line.Kind == "table" && len(line.Cells) != 2 {
+			t.Fatal(line.Cells)
+		}
+		spans = append(spans, line.Parts...)
+	}
+	if got := strings.Join(kinds, ","); got != "heading,subheading,paragraph,item,quote,table,table,code" {
+		t.Fatal(got)
+	}
+	var bold, italic, struck, code, link bool
+	for _, p := range spans {
+		bold = bold || p.Bold() && p.Text == "Bold"
+		italic = italic || p.Italic() && p.Text == "italics"
+		struck = struck || p.Strike() && p.Text == "gone"
+		code = code || p.Code() && p.Text == "code"
+		if p.URL != "" {
+			if p.URL != "https://example.org/doc" || p.Text != "Docs" {
+				t.Fatal("unexpected link", p)
+			}
+			link = true
+		}
+	}
+	if !bold || !italic || !struck || !code || !link {
+		t.Fatal(spans)
 	}
 }
 

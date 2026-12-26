@@ -10,6 +10,7 @@ func TestIndex(t *testing.T) {
 	entry := Entry{ID: "duck.pond", Name: "Pond", API: 1, Version: "1.2.3", Repository: "https://git.example.test/author/pond.git", Commit: strings.Repeat("a", 40)}
 	encode := func(v Index) []byte { b, _ := json.Marshal(v); return b }
 	shot := strings.Repeat("b", 64)
+	entry.ReadmeMarkdown = "## Heading\r\n\r\n\tcode"
 	entry.Screenshots = []string{shot}
 	entry.Screenshots2x = map[string]string{shot: strings.Repeat("c", 64)}
 	good := Index{Format: 1, Extensions: []Entry{entry}}
@@ -25,6 +26,8 @@ func TestIndex(t *testing.T) {
 		func(e *Entry) { e.Name = "Pond\u202e" },
 		func(e *Entry) { e.Repository = "https://login@example.test/pond" },
 		func(e *Entry) { e.Readme = "hello\x00" },
+		func(e *Entry) { e.ReadmeMarkdown = "### bad\u202e" },
+		func(e *Entry) { e.ReadmeMarkdown = strings.Repeat("x", MaxReadme+1) },
 		func(e *Entry) { e.ID = "../bad" },
 		func(e *Entry) { e.Icon = "https://evil.test/image" },
 		func(e *Entry) { e.Screenshots = []string{"../foo"} },
@@ -58,6 +61,20 @@ func TestInstallLink(t *testing.T) {
 	for _, bad := range []string{"quack://test/install?url=" + e.Repository, base + "file:///tmp/x", base + "ssh://git@test/x", base + "https://example.test/a%0d", base + "https://example.test/../repo", base + e.Repository + "#x", e.InstallURL() + "&url=" + e.Repository, e.InstallURL() + "&approved=true", base + e.Repository + "&commit=HEAD", base + "https://example.test/%252e%252e/repo"} {
 		if _, err := ParseInstall(bad); err == nil {
 			t.Errorf("accepted %s", bad)
+		}
+	}
+}
+
+func TestReadmePlainText(t *testing.T) {
+	e := Entry{Name: "Pond", Readme: "Pond\n\nInstall\n\n## Title\n• a\nName  │  Value\nhttps://example.org"}
+	lines := e.PlainReadmeLines()
+	for i, value := range strings.Split(e.Readme, "\n") {
+		line := lines[i]
+		if value == "" && line.Kind == "space" {
+			continue
+		}
+		if line.Kind != "paragraph" || len(line.Parts) != 1 || line.Parts[0] != (ReadmeSpan{Text: value}) {
+			t.Errorf("unexpected formatting: %+v", line)
 		}
 	}
 }

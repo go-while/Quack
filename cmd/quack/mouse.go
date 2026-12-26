@@ -371,10 +371,10 @@ func (a *app) mouse(e event) {
 			}
 		}
 	}
-	if a.commitHint != nil && a.commitHintMouse(e) {
+	if a.treeMenu == nil && a.commitHint != nil && a.commitHintMouse(e) {
 		return
 	}
-	if a.lsp != nil && a.hoverMouse(e) {
+	if a.treeMenu == nil && a.lsp != nil && a.hoverMouse(e) {
 		return
 	}
 	if e.kind == evDown {

@@ -59,3 +59,35 @@ if (list) {
   filter()
   order()
 }
+
+const viewer = document.querySelector('#screenshot')
+if (viewer && viewer.showModal) {
+  const viewport = viewer.querySelector('.viewport')
+  const photo = viewport.querySelector('img')
+  const zoom = viewer.querySelector('.zoom')
+  function size(fit) {
+    // At actual size each captured pixel occupies one physical display pixel.
+    photo.style.width = fit ? '' : photo.naturalWidth / devicePixelRatio + 'px'
+    viewport.classList.toggle('fit', fit)
+    zoom.textContent = fit ? 'Actual size' : 'Fit to window'
+    viewport.scrollTo((viewport.scrollWidth - viewport.clientWidth) / 2, 0)
+  }
+  for (const link of document.querySelectorAll('.preview')) {
+    link.onclick = event => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || !link.firstElementChild.naturalWidth) return
+      event.preventDefault()
+      photo.alt = link.firstElementChild.alt
+      photo.src = link.href
+      viewer.showModal()
+      size(false)
+      viewport.focus()
+    }
+  }
+  photo.onload = () => size(false)
+  photo.onclick = zoom.onclick = () => size(!viewport.classList.contains('fit'))
+  viewer.querySelector('.close').onclick = () => viewer.close()
+  viewport.onclick = event => { if (event.target === viewport) viewer.close() }
+  window.addEventListener('resize', () => {
+    if (viewer.open) size(viewport.classList.contains('fit'))
+  })
+}

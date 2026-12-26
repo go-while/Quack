@@ -26,6 +26,15 @@ func Page(source string) lspbridge.HoverContent {
 	return w.Result()
 }
 
+// Inlines renders the inline children of one Markdown block with the same
+// emphasis, code and link handling as extension pages and hover cards.
+func Inlines(block ast.Node, src []byte, base *url.URL, emit func(string, lspbridge.HoverRun)) {
+	w := Writer{base: base, emit: emit}
+	for child := block.FirstChild(); child != nil; child = child.NextSibling() {
+		w.node(child, src, lspbridge.HoverRun{}, 0)
+	}
+}
+
 func (w *Writer) Markdown(value string) {
 	source := []byte(value)
 	w.node(parser.Parse(text.NewReader(source)), source, lspbridge.HoverRun{}, 0)
@@ -39,6 +48,8 @@ func (w *Writer) Result() lspbridge.HoverContent {
 }
 
 type Writer struct {
+	base    *url.URL
+	emit    func(string, lspbridge.HoverRun)
 	text    strings.Builder
 	Content lspbridge.HoverContent
 	Newline bool // before the next text
@@ -51,6 +62,15 @@ func (w *Writer) Write(value string, run lspbridge.HoverRun) {
 	if value == "" {
 		return
 	}
+	value = strings.ReplaceAll(value, "\t", "    ")
+	if w.emit != nil {
+		if w.Newline {
+			w.emit("\n", lspbridge.HoverRun{})
+			w.Newline = false
+		}
+		w.emit(value, run)
+		return
+	}
 	if w.Newline && w.text.Len() > 0 {
 		w.text.WriteByte('\n')
 		if w.blank {
@@ -59,7 +79,7 @@ func (w *Writer) Write(value string, run lspbridge.HoverRun) {
 	}
 	w.Newline, w.blank = false, false
 	run.Start = w.text.Len()
-	w.text.WriteString(strings.ReplaceAll(value, "\t", "    "))
+	w.text.WriteString(value)
 	run.End = w.text.Len()
 	if run.Style != 0 || run.URL != "" {
 		w.Content.Runs = append(w.Content.Runs, run)
@@ -79,6 +99,12 @@ func markdownText(b []byte) string {
 func (w *Writer) link(dest []byte) string {
 	raw := markdownText(dest)
 	u, err := url.Parse(raw)
+	if err == nil && w.base != nil && !u.IsAbs() && u.Host == "" && u.Path != "" && !strings.HasPrefix(u.Path, "/") {
+		target := w.base.ResolveReference(u)
+		if strings.HasPrefix(target.Path, w.base.Path) {
+			u, raw = target, target.String()
+		}
+	}
 	if err != nil || u.Hostname() == "" || u.User != nil || u.Scheme != "http" && u.Scheme != "https" {
 		return ""
 	}

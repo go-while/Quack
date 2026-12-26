@@ -13,8 +13,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strings"
-	"unicode"
 
 	"github.com/QuackEditor/Quack/internal/extbridge"
 	"github.com/QuackEditor/Quack/internal/markdown"
@@ -48,15 +46,10 @@ func run(args []string) error {
 		}
 		return json.NewEncoder(os.Stdout).Encode(m)
 	case "readme":
-		if len(b) > 64<<10 {
+		if len(b) > registry.MaxReadme {
 			return errors.New("README exceeds 64 KiB")
 		}
-		text := strings.Map(func(r rune) rune {
-			if r != '\n' && (unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) || r == '\u2028' || r == '\u2029') {
-				return ' '
-			}
-			return r
-		}, markdown.Page(string(b)).Hover)
+		text := registry.CleanReadmeText(markdown.Page(string(b)).Hover)
 		_, err = io.WriteString(os.Stdout, text)
 		return err
 	case "icon":

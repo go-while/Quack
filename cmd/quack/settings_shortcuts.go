@@ -200,7 +200,7 @@ func (a *app) shortcutKey(e event) bool {
 		case "Down", "Return", "Keypad Enter":
 			if s.browsing() {
 				if rows := a.matchingListings(); len(rows) > 0 {
-					focus(firstListing + 2*setting(rows[0]))
+					focus(rows[0].focus(a))
 				}
 			} else if rows := a.matchingShortcuts(); len(rows) > 0 {
 				focus(shortcutSetting(rows[0], editShortcut))

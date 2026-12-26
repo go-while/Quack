@@ -130,15 +130,7 @@ func (a *app) settingsHit(x, y int) setting {
 		return 0
 	}
 	if y >= topBar {
-		if s.group == extensionsSettings {
-			if id := s.discovery.tabAt(x, y); id != 0 {
-				return id
-			}
-		}
 		for _, c := range s.controls {
-			if c.id >= discoverSection && c.id <= registriesSection {
-				continue
-			}
 			if c.has(x, y) && (c.id < firstShortcut || y >= s.keys.listTop) {
 				return c.id
 			}
@@ -318,6 +310,10 @@ func (a *app) settingsMouse(e event) {
 			a.stopScroll()
 			return
 		}
+		if e.button == 3 && s.group == extensionsSettings {
+			a.webLinkMenu(e, a.extensionLinkURL(id))
+			return
+		}
 		if e.button != 1 {
 			return
 		}
@@ -333,8 +329,6 @@ func (a *app) settingsMouse(e event) {
 			a.pressed = button
 		} else if overTab {
 			a.showSettings(group)
-		} else if id >= discoverSection && id <= registriesSection {
-			a.extensionSection(id)
 		} else if id == shortcutFilter || id == extensionFilter {
 			s.focus = id
 			a.clickInput(&s.keys.filter, s.keys.filterBox, e)

@@ -464,6 +464,11 @@ func TestHoverLayout(t *testing.T) {
 	if at != link || url != "https://example.com/" {
 		t.Fatal("mixed style link hit", at, link, url)
 	}
+	a.hoverCardMouse(card, event{kind: evDown, button: 3, x: x + 5*7 + 4*10 + 2, y: y + 2*card.step})
+	if a.treeMenu == nil || len(a.treeMenu.actions) != 2 || a.treeMenu.actions[1].label != "Copy URL" || card.pressedLink != "" {
+		t.Fatal("right click did not open the link menu")
+	}
+	a.treeMenu = nil
 	start, _ := a.hoverHit(card, x, y)
 	end, _ := a.hoverHit(card, x+300, y+card.step)
 	if card.text[start:end] != sig {
