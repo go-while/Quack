@@ -67,6 +67,7 @@
               },
               "auth": { "enum": ["bearer", "token", "private-token"], "description": "How to send the token: Authorization: Bearer, Authorization: token, or Private-Token. bearer by default." },
               "tokenCommand": { "type": "array", "minItems": 1, "maxItems": 12, "items": { "type": "string" }, "description": "A program that prints a token, if the user chooses it. {account} and {server} are replaced. At most 60 bytes in all, without spaces in an argument." },
+              "gitServer": { "type": "string", "description": "Offer the login that Git has for this server. It must be the server itself or the end of its name, such as example.com for api.example.com, or {server} if the user enters the server." },
               "write": { "type": "boolean", "description": "Allow ctx.send. The user confirms every request." }
             }
           }

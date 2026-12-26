@@ -18,7 +18,7 @@ import (
 const accountManifest = `{"id":"test.ext","name":"Test","version":"1.0.0","api":1,"main":"src/main.ts",
 	"commands":{"go":{"title":"Go"},"other":{"title":"Other"},"in":{"title":"In"},"out":{"title":"Out"},"write":{"title":"Write"}},
 	"permissions":{"hosts":["api.example.com"],"accounts":{
-		"fixed":{"title":"Ducks","server":"api.example.com","whoami":{"path":"/user","name":"login"},"tokenCommand":["ducktoken","--user","{account}"],"write":true},
+		"fixed":{"title":"Ducks","server":"api.example.com","whoami":{"path":"/user","name":"login"},"tokenCommand":["ducktoken","--user","{account}"],"gitServer":"example.com","write":true},
 		"any":{"title":"Geese","whoami":{"path":"/v4/user","name":"username"},"auth":"private-token"}}}}`
 
 type sentRequest struct{ method, url, token, body string }
@@ -141,7 +141,7 @@ func TestAccountRequests(t *testing.T) {
 	if _, got := w.answer("go"); got != "null\nSignedOut\nSignedOut\nSignedOut\nSignedOut\nSignedOut\nInvalidArgument\nSignedOut\nSignedOut\nSignedOut\n"+denied+"SignedOut\n" || len(*sent) != 0 {
 		t.Fatalf("%q %v", got, *sent)
 	}
-	questions, got := w.answer("in", 1, "ada-secret")
+	questions, got := w.answer("in", 2, "ada-secret")
 	if got != `{"name":"ada","server":"api.example.com"}`+"\n" || questions[1].Method != extbridge.Secret || !strings.Contains(string(questions[0].Data), "ducktoken --user NAME") {
 		t.Fatalf("%q %+v", got, questions)
 	}
@@ -184,7 +184,7 @@ func TestAccountWrites(t *testing.T) {
 	if q, got := w.answer("write"); got != "SignedOut\n" || len(q) != 0 {
 		t.Fatal(got)
 	}
-	w.answer("in", 1, "ada-secret")
+	w.answer("in", 2, "ada-secret")
 	*sent = nil
 	questions, got := w.answer("write", false)
 	if got != "undefined\n" || len(*sent) != 0 {
@@ -233,6 +233,37 @@ func TestAccountCommand(t *testing.T) {
 	}
 }
 
+func TestAccountFromGit(t *testing.T) {
+	home := accountHome(t, true)
+	sent := accountServer(t)
+	w := openAccounts(t)
+	if _, got := w.answer("in", 1); got != "SignedOut\n" || len(*sent) != 0 {
+		t.Fatal(got, *sent)
+	}
+	file := filepath.Join(home, ".git-credentials")
+	save := func(token string) {
+		must(t, os.WriteFile(file, []byte("https://git:"+token+"@example.com\nhttps://git:other-secret@evil.example.net\n"), 0o600))
+	}
+	save("ada-secret")
+	questions, got := w.answer("in", 1)
+	if got != `{"name":"ada","server":"api.example.com"}`+"\n" || !strings.Contains(string(questions[0].Data), "Use Git's login for example.com") {
+		t.Fatal(got, questions)
+	}
+	if _, got := w.answer("write", true); got != "200\n" {
+		t.Fatal(got)
+	}
+	// Git now has the login of someone else.
+	save("bob-secret")
+	*sent = nil
+	if _, got := openHostAgain(t, w).answer("write"); got != "SignedOut\n" || slices.ContainsFunc(*sent, func(r sentRequest) bool { return r.method != "GET" }) {
+		t.Fatal(got, *sent)
+	}
+	w.answer("out")
+	if b, _ := os.ReadFile(file); !strings.Contains(string(b), "bob-secret") {
+		t.Fatal("signing out took the login away from Git")
+	}
+}
+
 func TestAccountServer(t *testing.T) {
 	accountHome(t, false)
 	sent := accountServer(t)
@@ -261,6 +292,8 @@ func TestAccountManifest(t *testing.T) {
 	for _, change := range [][2]string{
 		{`"api.example.com","whoami"`, `"https://api.example.com","whoami"`}, {`"/user"`, `"user"`}, {`"/user"`, `"/user?x=1"`}, {`["ducktoken"`, `["/bin/ducktoken"`},
 		{`["ducktoken"`, `["-x"`}, {`"--user",`, `"--user","a b",`}, {`"--user",`, `"--user","` + strings.Repeat("x", 60) + `",`}, {`"private-token"`, `"cookie"`}, {`"title":"Ducks",`, ``}, {`"hosts"`, `"git":"push","hosts"`},
+		{`"gitServer":"example.com"`, `"gitServer":"github.com"`}, {`"gitServer":"example.com"`, `"gitServer":"com"`}, {`"gitServer":"example.com"`, `"gitServer":"ple.com"`},
+		{`"gitServer":"example.com"`, `"gitServer":"{server}"`}, {`"title":"Geese",`, `"title":"Geese","gitServer":"example.com",`},
 	} {
 		text := strings.Replace(accountManifest, change[0], change[1], 1)
 		if _, err := extbridge.ParseManifest([]byte(text)); err == nil || text == accountManifest {
@@ -270,8 +303,10 @@ func TestAccountManifest(t *testing.T) {
 	m, err := extbridge.ParseManifest([]byte(accountManifest))
 	must(t, err)
 	old := m.Permissions.Digest()
-	if d := strings.Join(m.Permissions.Describe(), "\n"); !strings.Contains(d, "Run “ducktoken --user {account}”") || !strings.Contains(d, "confirm each one") || !strings.Contains(d, "a Geese server") {
-		t.Fatal(d)
+	want := []string{"Read a Geese server with your login", "Read and change api.example.com with your login",
+		"Run “ducktoken --user {account}”", "Use the login that Git has for the same site"}
+	if d := m.Permissions.Describe(); !slices.Equal(d, want) {
+		t.Fatalf("%q", d)
 	}
 	v := m.Permissions.Accounts["any"]
 	v.Write = true
@@ -292,6 +327,13 @@ func TestIssuesExtension(t *testing.T) {
 	const dir = "../../extensions/issues"
 	if r := check(dir); len(r.Problems) != 0 {
 		t.Fatal(r.Problems)
+	}
+	m, err := extbridge.ReadManifest(dir)
+	must(t, err)
+	for _, line := range m.Permissions.Describe() {
+		if len([]rune(line)) > 64 {
+			t.Errorf("the approval would cut %q", line)
+		}
 	}
 	var out strings.Builder
 	if runTests(dir).print(&out, false) != 0 {

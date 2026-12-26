@@ -59,6 +59,7 @@ type Account struct {
 	WhoAmI       WhoAmI   `json:"whoami"`
 	Auth         string   `json:"auth,omitempty"` // bearer, token or private-token
 	TokenCommand []string `json:"tokenCommand,omitempty"`
+	GitServer    string   `json:"gitServer,omitempty"` // whose login in Git also works here
 	Write        bool     `json:"write,omitempty"`
 }
 
@@ -166,6 +167,15 @@ func (m *Manifest) validate() error {
 	return nil
 }
 
+// Git's login for one site must not go to another one, whatever an extension
+// asks for.
+func sameSite(server, git string) bool {
+	if server == "" {
+		return git == "{server}"
+	}
+	return git == server || ValidServer(git) && strings.Contains(git, ".") && strings.HasSuffix(server, "."+git)
+}
+
 const maxTokenCommand = 60
 
 // ValidServer reports whether s is a lowercase host name with an optional port.
@@ -183,6 +193,8 @@ func (v Account) validate() error {
 		return errors.New("whoami.name: name the field that holds the account name")
 	case v.Auth != "" && v.Auth != "bearer" && v.Auth != "token" && v.Auth != "private-token":
 		return errors.New(`auth: must be "bearer", "token" or "private-token"`)
+	case v.GitServer != "" && !sameSite(v.Server, v.GitServer):
+		return errors.New(`gitServer: must be the server, or the end of its name such as "example.com" for "api.example.com". Use "{server}" if the user enters the server`)
 	case v.TokenCommand != nil && (len(v.TokenCommand) == 0 || len(v.TokenCommand) > 12 || !programPattern.MatchString(v.TokenCommand[0])):
 		return errors.New("tokenCommand: must be a program name without a path and at most 11 arguments")
 	}
@@ -216,31 +228,40 @@ func (p Permissions) Describe() (list []string) {
 	if p.Project != "" {
 		list = append(list, "Read files in this project")
 	}
-	for _, host := range p.Hosts {
-		list = append(list, "Connect to "+host)
-	}
-	if p.Git != "" {
-		list = append(list, "Read the names of branches and remotes")
-	}
-	if p.Git == "checkout" {
-		list = append(list, "Fetch and switch branches, and show the push review")
-	}
-	// The window cuts long lines, and nobody should agree to half a command.
-	writes := false
+	// One line for each site. Signing in asks which login to use. The window cuts long lines, and nobody should
+	// agree to half a command, so those have their own.
+	sites, commands, fromGit := []string{}, []string{}, false
+	covered := make(map[string]bool)
 	for _, id := range slices.Sorted(maps.Keys(p.Accounts)) {
 		v := p.Accounts[id]
-		writes = writes || v.Write
-		if v.Server != "" {
-			list = append(list, "Use your login on "+v.Server)
-		} else {
-			list = append(list, "Use your login on a "+v.Title+" server")
+		where, does := v.Server, "Read "
+		if where == "" {
+			where = "a " + v.Title + " server"
 		}
+		if v.Write {
+			does = "Read and change "
+			covered[v.Server] = true
+		}
+		sites = append(sites, does+where+" with your login")
 		if v.TokenCommand != nil {
-			list = append(list, "Run “"+strings.Join(v.TokenCommand, " ")+"”")
+			commands = append(commands, "Run “"+strings.Join(v.TokenCommand, " ")+"”")
+		}
+		fromGit = fromGit || v.GitServer != ""
+	}
+	for _, host := range p.Hosts {
+		if !covered[host] {
+			list = append(list, "Connect to "+host)
 		}
 	}
-	if writes {
-		list = append(list, "Send changes with your login, after you confirm each one")
+	list = append(append(list, sites...), commands...)
+	if fromGit {
+		list = append(list, "Use the login that Git has for the same site")
+	}
+	switch p.Git {
+	case "read":
+		list = append(list, "Read the names of branches and remotes")
+	case "checkout":
+		list = append(list, "Read, fetch and switch branches, and show the push review")
 	}
 	return list
 }

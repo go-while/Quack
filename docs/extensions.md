@@ -33,14 +33,14 @@ A running extension can also show a label at the right of the status bar. Clicki
 
 ### Logins
 
-Some extensions can use your account on a service. Quack asks for the login, not the extension, and the choice counts for one project. You can paste a token, or let Quack run a program such as `gh` if the extension names one. The approval shows the whole command.
+Some extensions can use your account on a service. Quack asks for the login, not the extension, and the choice counts for one project. You can paste a token, use the login that Git has for the same site, or let Quack run a program such as `gh` if the extension names one. The approval shows the whole command.
 
 - The extension never sees the token. Quack adds it only to requests to that one server and doesn't follow redirects with it.
 - Quack checks whose token it is. If the login is missing or belongs to someone else, the request fails. It never uses another login instead, and ignores `GH_TOKEN` and other variables that end in `_TOKEN`.
 - Before an extension changes something with your login, Quack shows the account, the address and the content. Nothing is sent until you choose **Send**.
 - Git's credential helper keeps pasted tokens, apart from the ones for Git itself. The helper `store` keeps them in a plain text file. Without a helper, the login ends with the window.
 
-`git push` can use another account than the login, for example your SSH key.
+A login from Git may lack the rights that a service wants for its API. `git push` can use another account than the login, for example your SSH key.
 
 ### Issues & Pull Requests
 
@@ -110,7 +110,7 @@ An account describes a service, so that Quack can sign in without knowing it:
 }
 ```
 
-Leave out `server` for a service that people host themselves. Quack then asks for it. `whoami` is a request that tells whose token it is, and `name` is the field with the name. The [schema](../extensions/sdk/manifest.schema.json) describes `auth` and `tokenCommand`.
+Leave out `server` for a service that people host themselves. Quack then asks for it. `whoami` is a request that tells whose token it is, and `name` is the field with the name. The [schema](../extensions/sdk/manifest.schema.json) describes `auth`, `tokenCommand` and `gitServer`, which offers Git's login for the same site.
 
 ```ts
 if (!await accounts.current("example")) await ctx.signIn("example")

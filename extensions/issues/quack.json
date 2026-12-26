@@ -25,23 +25,27 @@
         "title": "GitHub",
         "server": "api.github.com",
         "whoami": { "path": "/user", "name": "login" },
+        "gitServer": "github.com",
         "tokenCommand": ["gh", "auth", "token", "--hostname", "github.com", "--user", "{account}"],
         "write": true
       },
       "githubServer": {
         "title": "GitHub Enterprise",
         "whoami": { "path": "/api/v3/user", "name": "login" },
+        "gitServer": "{server}",
         "tokenCommand": ["gh", "auth", "token", "--hostname", "{server}", "--user", "{account}"],
         "write": true
       },
       "gitlab": {
         "title": "GitLab",
         "server": "gitlab.com",
+        "gitServer": "gitlab.com",
         "whoami": { "path": "/api/v4/user", "name": "username" },
         "write": true
       },
       "gitlabServer": {
         "title": "Self-managed GitLab",
+        "gitServer": "{server}",
         "whoami": { "path": "/api/v4/user", "name": "username" },
         "write": true
       }

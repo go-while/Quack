@@ -26,11 +26,25 @@ import (
 type login struct {
 	Server  string   `json:"server"` // with the port, if it isn't 443
 	Name    string   `json:"name"`
-	Command []string `json:"command,omitempty"` // empty for a pasted token
+	Command []string `json:"command,omitempty"`
+	Git     string   `json:"git,omitempty"` // take the login that Git has for this server
+}
+
+// A pasted token is the only one that Quack keeps itself.
+func (l login) pasted() bool { return len(l.Command) == 0 && l.Git == "" }
+
+func (l login) source() string {
+	switch {
+	case l.Git != "":
+		return "Git"
+	case len(l.Command) > 0:
+		return l.Command[0]
+	}
+	return "Pasted token"
 }
 
 func (l login) same(o login) bool {
-	return l.Server == o.Server && l.Name == o.Name && slices.Equal(l.Command, o.Command)
+	return l.Server == o.Server && l.Name == o.Name && l.Git == o.Git && slices.Equal(l.Command, o.Command)
 }
 
 type signedIn struct {
@@ -295,7 +309,7 @@ func (s *accountStore) current(id string) (login, error) {
 
 func (s *accountStore) usable(v extbridge.Account, l login) bool {
 	return extbridge.ValidServer(l.Server) && (v.Server == "" || v.Server == l.Server) &&
-		(len(l.Command) == 0 || slices.Equal(l.Command, tokenCommand(v, l.Server, l.Name)))
+		(l.Git == "" || l.Git == gitServer(v, l.Server)) && (len(l.Command) == 0 || slices.Equal(l.Command, tokenCommand(v, l.Server, l.Name)))
 }
 
 func tokenCommand(v extbridge.Account, server, name string) (list []string) {
@@ -303,6 +317,10 @@ func tokenCommand(v extbridge.Account, server, name string) (list []string) {
 		list = append(list, strings.NewReplacer("{account}", name, "{server}", server).Replace(arg))
 	}
 	return list
+}
+
+func gitServer(v extbridge.Account, server string) string {
+	return strings.ReplaceAll(v.GitServer, "{server}", server)
 }
 
 func takesName(v extbridge.Account) bool {
@@ -319,9 +337,12 @@ func (s *accountStore) resolve(ctx context.Context, id string, l login) (signedI
 	}
 	v := s.manifest.Permissions.Accounts[id]
 	token, err := "", error(nil)
-	if len(l.Command) > 0 {
+	switch {
+	case l.Git != "":
+		token, err = gitCredential(ctx, "fill", "host="+l.Git+"\n")
+	case len(l.Command) > 0:
 		token, err = runTokenCommand(ctx, l.Command)
-	} else {
+	default:
 		token, err = s.credential(ctx, "fill", l, "")
 	}
 	if ctx.Err() != nil {
@@ -400,6 +421,14 @@ func runTokenCommand(ctx context.Context, args []string) (string, error) {
 // Git's credential helper keeps pasted tokens. The made-up host keeps them
 // apart from the logins that Git itself uses, and from other extensions.
 func (s *accountStore) credential(ctx context.Context, action string, l login, token string) (string, error) {
+	text := "host=" + strings.ReplaceAll(l.Server, ":", "-") + "." + s.ext + ".quack.invalid\nusername=" + l.Name + "\n"
+	if token != "" {
+		text += "password=" + token + "\n"
+	}
+	return gitCredential(ctx, action, text)
+}
+
+func gitCredential(ctx context.Context, action, fields string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	cmd, err := accountProgram(ctx, "git", "-c", "credential.interactive=false", "-c", "core.askPass=", "credential", action)
@@ -407,11 +436,7 @@ func (s *accountStore) credential(ctx context.Context, action string, l login, t
 		return "", err
 	}
 	cmd.Env = append(cmd.Env, "GIT_TERMINAL_PROMPT=0", "GCM_INTERACTIVE=never", "GIT_ASKPASS=", "SSH_ASKPASS=")
-	text := "protocol=https\nhost=" + strings.ReplaceAll(l.Server, ":", "-") + "." + s.ext + ".quack.invalid\nusername=" + l.Name + "\n"
-	if token != "" {
-		text += "password=" + token + "\n"
-	}
-	cmd.Stdin = strings.NewReader(text + "\n")
+	cmd.Stdin = strings.NewReader("protocol=https\n" + fields + "\n")
 	out, err := cmd.Output()
 	if err != nil || action != "fill" {
 		return "", err
@@ -477,15 +502,14 @@ func (s *accountStore) signIn(ctx context.Context, run uint64, id, server string
 	for _, root := range slices.Sorted(maps.Keys(all)) {
 		l, ok := all[root][id]
 		if ok && l.Server == server && s.usable(v, l) && !slices.ContainsFunc(options, func(o option) bool { return o.login.same(l) }) {
-			note := "Pasted token"
-			if len(l.Command) > 0 {
-				note = l.Command[0]
-			}
-			options = append(options, option{extbridge.PickItem{Label: "Continue as " + l.Name, Note: note}, &l, ""})
+			options = append(options, option{extbridge.PickItem{Label: "Continue as " + l.Name, Note: l.source()}, &l, ""})
 		}
 	}
 	if v.TokenCommand != nil {
 		options = append(options, option{extbridge.PickItem{Label: "Run “" + strings.Join(tokenCommand(v, server, "NAME"), " ") + "”"}, nil, "command"})
+	}
+	if v.GitServer != "" {
+		options = append(options, option{extbridge.PickItem{Label: "Use Git's login for " + gitServer(v, server)}, nil, "git"})
 	}
 	options = append(options, option{extbridge.PickItem{Label: "Paste a token"}, nil, "paste"})
 	items := make([]extbridge.PickItem, len(options))
@@ -506,6 +530,17 @@ func (s *accountStore) signIn(ctx context.Context, run uint64, id, server string
 	switch {
 	case o.login != nil:
 		if in, err = s.resolve(ctx, id, *o.login); err != nil {
+			return nil, err
+		}
+	case o.kind == "git":
+		in.Git = gitServer(v, server)
+		if in.token, err = gitCredential(ctx, "fill", "host="+in.Git+"\n"); err != nil {
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			return nil, signedOut("Git has no login for %s", in.Git)
+		}
+		if in.Name, err = s.whoAmI(ctx, id, in); err != nil {
 			return nil, err
 		}
 	case o.kind == "command":
@@ -579,7 +614,7 @@ func (s *accountStore) signOut(ctx context.Context, id string) error {
 			}
 		}
 	})
-	if err == nil && old.Name != "" && len(old.Command) == 0 && !used {
+	if err == nil && old.Name != "" && old.pasted() && !used {
 		s.credential(ctx, "reject", old, "")
 	}
 	return err
