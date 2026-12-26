@@ -10,7 +10,7 @@ Quack links SDL3 dynamically. On Linux, Make uses the system development package
 
 On Linux, run `make` once before opening the checkout in an editor. Go commands and `gopls` look in `.sdl3/` and then the standard compiler paths. For a custom SDL3 installation, Make uses pkg-config automatically. Pass `-tags=sdl3pkgconfig` to direct Go commands or set it in the language server’s build flags to use pkg-config too.
 
-For a Linux build, use Go 1.21 or newer with cgo, a C compiler, pkg-config, SDL3, Wayland client, X11, Xext, XInput, HarfBuzz and FreeType development headers, OpenGL 3.3 and ripgrep. On Ubuntu with Go already installed, the build and run commands are
+For a Linux build, use Go 1.26 or newer with cgo, a C compiler, pkg-config, SDL3, Wayland client, X11, Xext, XInput, HarfBuzz and FreeType development headers, OpenGL 3.3 and ripgrep. On Ubuntu with Go already installed, the build and run commands are
 
 ```sh
 sudo apt install build-essential pkg-config cmake curl libgl-dev libegl-dev libx11-dev libxext-dev libxi-dev libxrandr-dev libxcursor-dev \

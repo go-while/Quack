@@ -1,8 +1,15 @@
 module github.com/QuackEditor/Quack
 
-go 1.21
+go 1.26.0
 
 toolchain go1.27.5
+
+// Keep treating Windows junctions as links. Project identity, search,
+// duplicate and trash depend on it.
+godebug (
+	winreadlinkvolume=0
+	winsymlink=0
+)
 
 require (
 	github.com/godbus/dbus/v5 v5.2.4
