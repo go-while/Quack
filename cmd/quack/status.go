@@ -12,6 +12,7 @@ const statusHeight = 28
 type statusBar struct {
 	branch, branches, git, path, cursor, indent, format, wrap, language, keyboard, problems box
 	copied                                                                                  bool
+	extensions                                                                              [3]statusExtension
 	menu, focus                                                                             int
 	pressed                                                                                 menuPress
 	root                                                                                    *tree
@@ -20,7 +21,7 @@ type statusBar struct {
 }
 
 func (a *app) contentBottom() int {
-	if a.settings == nil && (a.doc() != nil || a.git.branch != "" || a.review != nil || a.syncUI.editor != nil) {
+	if a.settings == nil && (a.doc() != nil || a.page() != nil || a.git.branch != "" || a.review != nil || a.syncUI.editor != nil) {
 		return a.h - statusHeight
 	}
 	return a.h
@@ -264,7 +265,8 @@ func (a *app) drawStatusFile(x, right int, name string) {
 func (a *app) drawStatus() {
 	s, d := &a.status, a.doc()
 	s.git, s.branch, s.branches, s.wrap, s.language, s.format, s.problems = box{}, box{}, box{}, box{}, box{}, box{}, box{}
-	if d == nil && a.git.branch == "" && a.review == nil && a.syncUI.editor == nil {
+	s.extensions = [3]statusExtension{}
+	if d == nil && a.page() == nil && a.git.branch == "" && a.review == nil && a.syncUI.editor == nil {
 		*s = statusBar{}
 		return
 	}
@@ -282,7 +284,10 @@ func (a *app) drawStatus() {
 	// Keep the language and keyboard together. Server transitions only
 	// change the label's color, never the positions of adjacent controls.
 	if d != nil && !d.binary() && a.comparedFile() == "" {
-		_, language := d.languageFor(a.activeName())
+		kind, language := d.languageFor(a.activeName())
+		if v := a.serverFor(a.activeName()); v != nil && kind == plainCode {
+			language, _ = v.Language(a.activeName())
+		}
 		w := a.width(&a.small, language) + 20
 		right -= w
 		s.language = box{right, top, w, statusHeight}
@@ -296,10 +301,13 @@ func (a *app) drawStatus() {
 		s.wrap = box{right, top, 32, statusHeight}
 		a.drawWrapButton(s.wrap, name)
 	}
+	right = a.drawExtensionStatus(right)
 	if d == nil || a.review != nil || a.inspection() != nil || a.showingKept() {
-		*s = statusBar{pressed: s.pressed, keyboard: s.keyboard, wrap: s.wrap, copied: s.copied}
+		*s = statusBar{extensions: s.extensions, pressed: s.pressed, keyboard: s.keyboard, wrap: s.wrap, copied: s.copied}
 		x := a.drawBranch(mid, right-190)
-		if a.review != nil && a.syncUI.editor == nil {
+		if p := a.page(); p != nil {
+			a.note(x+10, mid+4, a.fitName(&a.small, p.card.over, right-x-20), a.blue)
+		} else if a.review != nil && a.syncUI.editor == nil {
 			a.drawStatusFile(x, right-10, a.review.item.name)
 		} else if name := a.comparedFile(); name != "" {
 			a.drawStatusFile(x, right-10, name)
@@ -521,6 +529,7 @@ const (
 	statusFormat   = indentLast + 9
 	statusBranches = indentLast + 10
 	statusProblems = indentLast + 11
+	statusExtended = indentLast + 12 // and the ones after it
 )
 
 type statusMenuLayout struct {
@@ -665,7 +674,7 @@ func (a *app) statusKey(e event) {
 
 func (a *app) statusMouse(e event, wasY int) bool {
 	s := &a.status
-	if a.drag != "" || a.pressed != noButton || a.dialogPressed != noPart || a.confirming() || a.dialog == "conflict" || s.cursor.w == 0 && s.indent.w == 0 && s.wrap.w == 0 && a.git.branch == "" {
+	if a.drag != "" || a.pressed != noButton || a.dialogPressed != noPart || a.confirming() || a.dialog == "conflict" || s.cursor.w == 0 && s.indent.w == 0 && s.wrap.w == 0 && s.keyboard.w == 0 && a.git.branch == "" {
 		return false
 	}
 	x, y := e.x, e.y
@@ -711,6 +720,12 @@ func (a *app) statusMouse(e event, wasY int) bool {
 			id = statusFormat
 		case s.path.has(x, y):
 			id = statusPath
+		default:
+			for i, v := range s.extensions {
+				if v.command != "" && v.has(x, y) {
+					id = statusExtended + i
+				}
+			}
 		}
 	}
 	if e.kind == evMouse {
@@ -765,6 +780,13 @@ func (a *app) statusMouse(e event, wasY int) bool {
 			if s.copied = copyText(name); !s.copied {
 				a.copyFailed("path")
 			}
+		case statusExtended, statusExtended + 1, statusExtended + 2:
+			v := s.extensions[id-statusExtended]
+			for _, c := range a.extensions.commands {
+				if c.ext == v.ext && c.id == v.command && !c.view {
+					a.startExtension(c)
+				}
+			}
 		default:
 			if s.menu == statusLanguage {
 				a.chooseServerAction(id)
@@ -774,6 +796,35 @@ func (a *app) statusMouse(e event, wasY int) bool {
 		}
 	}
 	return true
+}
+
+type statusExtension struct {
+	box
+	ext     *installedExtension
+	command string
+}
+
+// Labels of running extensions take a quarter of a wide window at most.
+func (a *app) drawExtensionStatus(right int) int {
+	if a.w < 760 {
+		return right
+	}
+	s, room := &a.status, a.w/4
+	for i, v := range a.extensions.status[:min(len(a.extensions.status), len(s.extensions))] {
+		w := a.width(&a.small, v.Text) + 20
+		if w > room {
+			break
+		}
+		room -= w
+		right -= w
+		b := box{right, a.contentBottom(), w, statusHeight}
+		s.extensions[i] = statusExtension{b, v.ext, v.Command}
+		if v.Command != "" {
+			a.drawStatusButton(b, false)
+		}
+		a.note(right+10, b.y+statusHeight/2+4, v.Text, a.fg)
+	}
+	return right
 }
 
 func (a *app) drawWrapButton(b box, name string) {

@@ -13,20 +13,21 @@ import (
 // Names are bytes because JSON cannot hold every file name.
 type world struct {
 	Focus     string
-	Tree      []byte        `json:",omitempty"` // selected in the file tree
-	TreeTop   position      `json:",omitempty"` // of the full tree behind a folder search
-	TabOffset position      `json:",omitempty"`
-	Search    *savedSearch  `json:",omitempty"`
-	Find      *savedFind    `json:",omitempty"`
-	Finds     []string      `json:",omitempty"`
-	LastFind  string        `json:",omitempty"`
-	Compare   *savedCompare `json:",omitempty"`
-	Message   string        `json:",omitempty"` // for the next commit
-	Amend     *amendState   `json:",omitempty"`
-	Changes   *savedChanges `json:",omitempty"`
-	History   *savedHistory `json:",omitempty"`
-	Graph     *savedHistory `json:",omitempty"` // in the panel
-	Commit    *savedDiff    `json:",omitempty"`
+	Tree      []byte              `json:",omitempty"` // selected in the file tree
+	TreeTop   position            `json:",omitempty"` // of the full tree behind a folder search
+	TabOffset position            `json:",omitempty"`
+	Search    *savedSearch        `json:",omitempty"`
+	Find      *savedFind          `json:",omitempty"`
+	Finds     []string            `json:",omitempty"`
+	LastFind  string              `json:",omitempty"`
+	Compare   *savedCompare       `json:",omitempty"`
+	Message   string              `json:",omitempty"` // for the next commit
+	Amend     *amendState         `json:",omitempty"`
+	Changes   *savedChanges       `json:",omitempty"`
+	History   *savedHistory       `json:",omitempty"`
+	Graph     *savedHistory       `json:",omitempty"` // in the panel
+	Commit    *savedDiff          `json:",omitempty"`
+	View      *savedExtensionView `json:",omitempty"` // of an extension
 	// Back closed the commit beside a kept comparison.
 	Alone                 bool         `json:",omitempty"`
 	Previous              []byte       `json:",omitempty"`
@@ -201,6 +202,9 @@ func (a *app) captureWorld() *world {
 			}
 		}
 	}
+	if v := a.extensions.view; v != nil {
+		w.View = v.save()
+	}
 	if a.graph != nil {
 		w.Graph = a.graph.save()
 	}
@@ -236,6 +240,7 @@ func (a *app) restoreWorld(w *world) {
 		a.treeSelect = i
 	}
 	a.reopenCommit(w.Commit)
+	a.restoreExtensionView(w.View)
 	if s := w.Search; s != nil {
 		a.search.restore(s.Text)
 		a.quick = s.Quick
@@ -262,6 +267,8 @@ func (a *app) restoreFocus(focus string) {
 		ok = true
 	case "graph":
 		ok = a.graphPanelOpen()
+	case extensionFocus:
+		ok = a.viewShown()
 	case "historyQuery":
 		ok = a.historyField() != nil
 	case "commit":

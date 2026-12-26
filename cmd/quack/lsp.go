@@ -46,7 +46,7 @@ func (a *app) stopLSP() {
 			a.rows = nil
 		}
 		a.lsp.stop()
-		a.lsp = nil
+		a.lsp, a.extensions.serving = nil, nil
 		a.releaseHoverFonts()
 	}
 }
@@ -172,7 +172,7 @@ func (c *lspClient) exchange(ctx context.Context, dir string, q lspbridge.Reques
 			err = ctx.Err()
 		}
 		if err != nil {
-			c.helperError(q.Name, err)
+			c.helperError(q, err)
 			c.stop()
 		}
 	}()
@@ -208,11 +208,11 @@ var symbolActions = [...]editorAction{
 // Language servers can run code from the project, so the shared preference
 // is not enough to start one. The answer is stored outside the project.
 func (a *app) lspAvailable() bool {
-	return a.lspSupported() && a.TrustLSP
+	return a.lspSupported() && a.serverTrusted()
 }
 
 func (a *app) needsTrust() bool {
-	return a.lspSupported() && !a.TrustLSP && a.doc().root.len() <= lspbridge.MaxDocument
+	return a.lspSupported() && !a.serverTrusted() && a.doc().root.len() <= lspbridge.MaxDocument
 }
 
 func (a *app) trustProject() {
@@ -226,7 +226,7 @@ func (a *app) lspSupported() bool {
 	if !a.prefs.EnableLSP || a.remote != nil || a.doc() == nil || a.doc().readOnly || a.doc().binary() {
 		return false
 	}
-	lang, _ := lspbridge.Language(a.activeName())
+	lang, _ := a.language(a.activeName())
 	return lang != ""
 }
 
@@ -250,17 +250,18 @@ type lspSnapshot struct {
 
 func (a *app) lspSnapshot(action string, offset int, newName string) (lspSnapshot, error) {
 	name := a.activeName()
-	_, group := lspbridge.Language(name)
+	_, group := a.language(name)
 	s := lspSnapshot{a.root, lspbridge.Request{Action: action, Name: name, Offset: offset, NewName: newName}, map[string]*tree{}, time.Now()}
+	s.query.Server = a.serveWith(name)
 	total := 0
 	for _, t := range a.Tabs {
 		if t.Name != name && !t.dirty() {
-			if t.reportsOpen(group) {
+			if a.reportsOpen(t, group) {
 				s.query.Open = append(s.query.Open, t.Name)
 			}
 			continue
 		}
-		if _, g := lspbridge.Language(t.Name); g != group || t.Binary {
+		if _, g := a.language(t.Name); g != group || t.Binary {
 			continue
 		}
 		if t.doc == nil {

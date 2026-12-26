@@ -4,13 +4,13 @@ Quack is a small Go code editor for [Linux, macOS, Windows, FreeBSD, NetBSD and 
 
 ## Build and run
 
-The editor and its tests live in [cmd/quack](../cmd/quack). On Linux, run `make` to build `./quack` and the optional [language server helper](#language-servers) `./quack-lsp`. Use `make quack` to build just the editor.
+The editor and its tests live in [cmd/quack](../cmd/quack). On Linux, run `make` to build `./quack`, the optional [language server helper](#language-servers) `./quack-lsp` and `./quack-ext` for [extensions](extensions.md). Use `make quack` to build just the editor.
 
 Quack links SDL3 dynamically. On Linux, Make uses the system development package (`libsdl3-dev` on Ubuntu 26.04 and newer) when pkg-config can find it. Otherwise Make downloads and verifies SDL 3.4.22 and builds a shared library under `.sdl3/`. Keep that directory with the checkout. For a standalone installation, see the [archive instructions](install.md#unix-install).
 
 On Linux, run `make` once before opening the checkout in an editor. Go commands and `gopls` look in `.sdl3/` and then the standard compiler paths. For a custom SDL3 installation, Make uses pkg-config automatically. Pass `-tags=sdl3pkgconfig` to direct Go commands or set it in the language server’s build flags to use pkg-config too.
 
-For a Linux build, use Go 1.21 or newer with cgo, a C compiler, pkg-config, SDL3, Wayland client, X11, Xext, XInput, HarfBuzz and FreeType development headers, OpenGL 3.3 and ripgrep. On Ubuntu with Go already installed, the build and run commands are
+For a Linux build, use Go 1.26 or newer with cgo, a C compiler, pkg-config, SDL3, Wayland client, X11, Xext, XInput, HarfBuzz and FreeType development headers, OpenGL 3.3 and ripgrep. On Ubuntu with Go already installed, the build and run commands are
 
 ```sh
 sudo apt install build-essential pkg-config cmake curl libgl-dev libegl-dev libx11-dev libxext-dev libxi-dev libxrandr-dev libxcursor-dev \
@@ -413,6 +413,8 @@ LSP is off by default. Put `quack-lsp` beside `quack` or on your `PATH`. Install
 | Python | `pyright-langserver --stdio` |
 | C and C++ | `clangd` |
 
+[Extensions](extensions.md#language-servers) can add servers for other languages. Click the language in the status bar to allow one in the project.
+
 For Go, Quack looks for `gopls` on `PATH` first. If your desktop launcher can find `go` but misses `gopls`, Quack also checks Go’s installation directory (`GOBIN` or the first `GOPATH` entry’s `bin` directory).
 
 For TypeScript 7 or later, Quack uses Node.js to run the project's own `node_modules/typescript/bin/tsc --lsp --stdio`. Open the folder containing `node_modules` as the project. Without that local installation, Quack looks for `typescript-language-server` and then `tsc` on `PATH`. The latter needs TypeScript 7 or later. Make sure Node.js and any external servers you use are on the editor's `PATH`, which can differ from your shell's when launched from the desktop.
@@ -462,6 +464,10 @@ Choose a result to jump within the project and use `Alt+Left` to go back. For **
 Requests include the active UTF-8 draft and related unsaved text drafts (up to 8 MiB each and 32 MiB total). Word completion stays local.
 
 The helper keeps one server at a time and exits after five minutes without a request. **Disable LSP** and quitting the editor also stop the helper and its server. The setting is saved across launches.
+
+### Extensions
+
+Extensions add commands, sidebar views and pages, written in TypeScript. Install them from a Git repository. Quack starts one only when you use it, and never waits for it. Manage them in **Settings > Extensions**. See [Extensions](extensions.md).
 
 ### Symbols, snippets and macros
 

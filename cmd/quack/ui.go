@@ -186,6 +186,8 @@ func (a *app) sidebar() {
 	a.drawSearch()
 	if a.rebaseShown() {
 		a.drawRebase()
+	} else if a.viewShown() {
+		a.drawView()
 	} else if a.history != nil && a.sidebarResults() == nil {
 		a.drawHistory(p.scrollList)
 	} else {
@@ -569,13 +571,6 @@ func (a *app) drawNotice() {
 		}
 		return
 	}
-	accent := a.blue
-	switch id {
-	case iconCheck:
-		accent = a.green
-	case iconWarning:
-		accent = a.red
-	}
 	// If there is no document to draw, show its load error in the
 	// empty editor instead of duplicating it in a corner notification.
 	center := t != nil && t.doc == nil && (s == t.problem || t.download != nil && a.notice == "" && !a.waiting)
@@ -588,6 +583,31 @@ func (a *app) drawNotice() {
 	b := box{a.w - w - 12, max(topBar, bottom-54), w, 42}
 	if center {
 		b.x, b.y = a.Width+(space-w)/2, topBar+(bottom-topBar-b.h)/2
+	}
+	a.noticePanel(b, s, id)
+}
+
+// Settings covers the editor, so leave out messages about the open file.
+func (a *app) drawSettingsNotice() {
+	s, id := a.notice, a.noticeIcon
+	if s == "" && a.extensions.stopFetch != nil {
+		s, id = "Downloading the extension…", iconClock
+	}
+	if s == "" || s == missingFileTitle {
+		return
+	}
+	s = a.fitName(&a.ui, s, a.w-84)
+	w := a.width(&a.ui, s) + 58
+	a.noticePanel(box{a.w - w - 12, max(a.barHeight(), a.h-54), w, 42}, s, id)
+}
+
+func (a *app) noticePanel(b box, s string, id symbol) {
+	accent := a.blue
+	switch id {
+	case iconCheck:
+		accent = a.green
+	case iconWarning:
+		accent = a.red
 	}
 	a.panel(b, 11)
 	a.badge(b.x+21, b.y+21, 12, id, accent)
@@ -626,6 +646,10 @@ func (a *app) render() {
 		a.drawWelcome()
 	} else if a.settings != nil {
 		a.settingsView()
+		a.drawSettingsNotice()
+		if a.picker != nil {
+			a.drawCommands()
+		}
 	} else {
 		a.drawChrome(chrome)
 		a.drawEditor(held)

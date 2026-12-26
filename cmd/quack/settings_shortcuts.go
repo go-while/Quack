@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// Three controls for each command, in the order of shortcutCommands.
+// Three controls for each command, in the order of keymap.commands.
 const (
 	editShortcut setting = iota
 	removeShortcut
@@ -77,8 +77,8 @@ func (a *app) filterShortcuts() {
 func (a *app) matchingShortcuts() []int {
 	q := strings.ReplaceAll(strings.ToLower(a.settings.keys.filter.text), " + ", "+")
 	words := strings.Fields(q)
-	list := make([]int, 0, len(shortcutCommands))
-	for i, c := range shortcutCommands {
+	list := make([]int, 0, len(a.keymap().commands))
+	for i, c := range a.keymap().commands {
 		text := strings.ToLower(c.name + " " + strings.Join(a.shortcutsFor(i), " "))
 		if !slices.ContainsFunc(words, func(w string) bool { return !strings.Contains(text, w) }) {
 			list = append(list, i)
@@ -326,10 +326,10 @@ func (a *app) shortcutRow(i int, c settingsColumn) {
 	keys := c.x + c.w*44/100
 	mid := c.y + shortcutRow/2 - 1
 	visible := c.y <= a.h && c.y+shortcutRow+recordingH >= a.barHeight()
-	name := a.fitName(&a.ui, shortcutCommands[i].name, keys-c.x-18)
+	name := a.fitName(&a.ui, a.keymap().commands[i].name, keys-c.x-18)
 	drawName := func() { a.text(keys-18-a.width(&a.ui, name), mid+5, name, a.fg) }
 	labels := a.shortcutsFor(i)
-	_, custom := a.keymap().custom[shortcutCommands[i].name]
+	_, custom := a.keymap().custom[a.keymap().commands[i].name]
 	room := c.x + c.w - keys
 
 	if s.keys.recording == id {
@@ -388,7 +388,7 @@ func (a *app) recordingKeys(i, x, mid, room int, removable, custom, visible bool
 	} else if label != "" {
 		note = "Enter to save, Esc to cancel"
 		if list := a.keymap().conflicts(i, label); len(list) > 0 {
-			note, tint = "Enter replaces "+shortcutCommands[list[0]].name, a.gold
+			note, tint = "Enter replaces "+a.keymap().commands[list[0]].name, a.gold
 			if n := len(list) - 1; n > 0 {
 				note += " and " + strconv.Itoa(n) + " more"
 			}

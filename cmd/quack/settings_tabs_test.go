@@ -60,7 +60,7 @@ func TestSettingsGroups(t *testing.T) {
 			firstKeyboard: shortcutSettings, firstPreset: shortcutSettings, shortcutFilter: shortcutSettings, firstShortcut: shortcutSettings, showNumbers: editorSettings, showCurrent: editorSettings, fontLigatures: editorSettings, wordWrapSetting: editorSettings,
 			indentGuides: editorSettings, smoothCaretBlink: editorSettings, hideFindOnBlur: editorSettings, showMinimap: editorSettings, mapWider: editorSettings,
 			bounceEdges: scrollingSettings, scrollPastEnd: scrollingSettings, speedSlider: scrollingSettings, smoothSlider: scrollingSettings, powerSlider: scrollingSettings,
-			enableLSP: projectSettings, semanticHighlighting: projectSettings, autoFetchSetting: projectSettings, firstAvatar: projectSettings, clearCaches: projectSettings,
+			loadFolderSetting: extensionsSettings, reloadSetting: extensionsSettings, enableLSP: projectSettings, semanticHighlighting: projectSettings, autoFetchSetting: projectSettings, firstAvatar: projectSettings, clearCaches: projectSettings,
 		} {
 			if got, ok := seen[id]; !ok || got != want {
 				t.Fatal("missing or misplaced setting", w, id, got, ok)
@@ -70,7 +70,7 @@ func TestSettingsGroups(t *testing.T) {
 }
 
 func TestSettingsTabs(t *testing.T) {
-	a := settingsApp(1100)
+	a := settingsApp(1200)
 	s := a.settings
 	if s.tabs.narrow || s.tabs.hidden != [2]int{} || a.strip.drag.x < s.tabs.view.x+s.tabs.view.w {
 		t.Fatal("tabs should fit beside the drag area", s.tabs, a.strip.drag)
@@ -129,7 +129,7 @@ func TestSettingsTabKeys(t *testing.T) {
 	}{
 		{event{key: "Tab", ctrl: true}, editorSettings},
 		{event{key: "Tab", ctrl: true, shift: true}, appearanceSettings},
-		{event{key: "Tab", ctrl: true, shift: true}, projectSettings},
+		{event{key: "Tab", ctrl: true, shift: true}, extensionsSettings},
 		{event{key: "Tab", ctrl: true}, appearanceSettings},
 		{event{key: "4", ctrl: true}, scrollingSettings},
 		{event{key: "9", ctrl: true}, scrollingSettings},

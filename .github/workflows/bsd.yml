@@ -160,7 +160,7 @@ jobs:
         run: |
           export GOOS=${TARGET%-*} GOARCH=arm64 GOCACHE="$PWD/.go-cache"
           # Go validates the cache against the guest's compiler and sources.
-          deps=$(CGO_ENABLED=1 go list -deps -test -f '{{if and (not .CgoFiles) (ne .Name "main")}}{{.ImportPath}}{{end}}' ./cmd/quack)
+          deps=$(CGO_ENABLED=1 go list -deps -test -f '{{if and (not .CgoFiles) (ne .Name "main")}}{{.ImportPath}}{{end}}' ./cmd/quack ./cmd/quack-ext)
           CGO_ENABLED=0 go build -trimpath $deps
       - name: Build and test the package
         shell: bash

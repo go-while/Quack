@@ -94,6 +94,7 @@ type app struct {
 	git                        gitTracker
 	blame                      blameTracker
 	avatars                    avatarStore
+	extensions                 extensionStore
 	gitView                    *gitView
 	history                    *gitHistory // owns the sidebar, or the part above the panel
 	graph                      *gitHistory // in the panel below the file tree
@@ -360,6 +361,7 @@ func (a *app) activate(i int) {
 }
 
 func (a *app) showTab(i int) {
+	a.closePage()
 	a.leaveMerge()
 	var kept *keptDiff
 	stashed := "" // the last tab on screen, if it came from a commit
@@ -1202,6 +1204,7 @@ func (a *app) tick() {
 	}
 	a.pollMinimap(now)
 	a.pollWatch()
+	a.pollExtensions(now)
 }
 func (a *app) wait() int {
 	if a.paint || a.macros.replay != nil {
@@ -1240,6 +1243,9 @@ func (a *app) wait() int {
 	}
 	if a.loading.shown && a.focused {
 		return 32
+	}
+	if n := a.extensionWait(); n < 500 {
+		return n
 	}
 	if c := a.syncUI.editor; c != nil && !c.saveAt.IsZero() {
 		return 80

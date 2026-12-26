@@ -40,7 +40,7 @@ scoop install quack/quack
 
 To use the ZIP instead:
 
-1. Choose **Extract All**. Move the extracted `quack` folder somewhere permanent, such as `%LOCALAPPDATA%\Quack`. Keep `quack.exe`, `quack-lsp.exe`, `rg.exe` and the DLLs together.
+1. Choose **Extract All**. Move the extracted `quack` folder somewhere permanent, such as `%LOCALAPPDATA%\Quack`. Keep `quack.exe`, `quack-lsp.exe`, `quack-ext.exe`, `rg.exe` and the DLLs together.
 2. Search Start for **Edit environment variables for your account**. Under **User variables**, select **Path → Edit → New** and paste the full path of the folder containing `quack.exe`. Confirm with **OK**.
 3. Open a new PowerShell or Command Prompt window. Run `where.exe quack` to check the path, then `quack .` from any project.
 
@@ -117,10 +117,10 @@ In your downloads folder, replace the example filename with the archive you down
 ```sh
 tar -xzf quack-linux-amd64.tar.gz
 mkdir -p "$HOME/.local/bin"
-install -m 755 quack/quack quack/quack-lsp "$HOME/.local/bin/"
+install -m 755 quack/quack quack/quack-lsp quack/quack-ext "$HOME/.local/bin/"
 ```
 
-You can omit `quack/quack-lsp` if you don’t use [language servers](guide.md#language-servers).
+You can omit `quack/quack-lsp` if you don’t use [language servers](guide.md#language-servers), and `quack/quack-ext` if you don’t use [extensions](extensions.md).
 
 **On NetBSD**, install the bundled SDL3 library for OpenGL support. **On Linux**, do this only if you don’t have system SDL3. Skip this step for older archives without a `quack-libs` folder.
 

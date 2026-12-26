@@ -303,6 +303,7 @@ func (a *app) blurSearch() {
 }
 
 func (a *app) mouse(e event) {
+	a.extensions.input = time.Now()
 	a.bindEditor()
 	a.syncFind()
 	a.setSymbolModifier(e)
@@ -528,7 +529,7 @@ func (a *app) mouse(e event) {
 	if a.settings == nil && (a.confirming() || a.gotoOpen() || a.findOpen()) && a.dialogMouse(e, wasX, wasY, a.dialogAction) {
 		return
 	}
-	if a.settings == nil && a.dialog == "" && a.overviewMouse(e) {
+	if a.settings == nil && a.dialog == "" && (a.pageMouse(e) || a.overviewMouse(e)) {
 		return
 	}
 	if a.settings == nil && a.dialog == "" && a.gitView != nil && (a.commitMouse(e) || a.reviewMouse(e) || a.diffMouse(e)) {
@@ -586,6 +587,8 @@ func (a *app) mouse(e event) {
 		case a.drag == "" && (a.graphBar().has(x, y) || a.problemsHeader().has(x, y)):
 			icon = cursorArrow // only the edge above a bar shows the resize pointer
 		case a.overConflicts(x, y):
+			icon = cursorHand
+		case a.overView(x, y):
 			icon = cursorHand
 		case overRebase:
 			icon = rebaseIcon
@@ -737,7 +740,7 @@ func (a *app) mouse(e event) {
 			a.pressGraphHandle(y, doubleClick)
 			return
 		}
-		if a.pressRebase(e) || a.pressConflicts(e) {
+		if a.pressRebase(e) || a.pressView(e) || a.pressConflicts(e) {
 			return
 		}
 		if a.syncGear().has(x, y) {

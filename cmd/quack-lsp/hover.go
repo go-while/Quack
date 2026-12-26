@@ -2,29 +2,19 @@ package main
 
 import (
 	"encoding/json"
-	"fmt"
-	"net/url"
 	"strings"
 
-	"github.com/yuin/goldmark"
-	"github.com/yuin/goldmark/ast"
-	"github.com/yuin/goldmark/extension"
-	ext "github.com/yuin/goldmark/extension/ast"
-	"github.com/yuin/goldmark/text"
-	"github.com/yuin/goldmark/util"
-
 	"github.com/QuackEditor/Quack/internal/lspbridge"
+	"github.com/QuackEditor/Quack/internal/markdown"
 )
-
-var hoverMarkdown = goldmark.New(goldmark.WithExtensions(extension.GFM))
 
 // LSP accepts MarkupContent, a legacy MarkedString, or an array of
 // MarkedStrings. Plain text and language-tagged snippets are literal.
 func hover(result json.RawMessage, language string) (lspbridge.HoverContent, error) {
 	var h struct{ Contents any }
-	var w hoverWriter
+	var w markdown.Writer
 	if err := json.Unmarshal(result, &h); err != nil {
-		return w.content, err
+		return w.Content, err
 	}
 	parts, ok := h.Contents.([]any)
 	if !ok {
@@ -42,159 +32,27 @@ func hover(result json.RawMessage, language string) (lspbridge.HoverContent, err
 			continue
 		}
 		value = strings.ReplaceAll(value, "\r\n", "\n")
-		w.newline = true
+		w.Newline = true
 		switch {
 		case kind == "plaintext":
-			w.write(strings.TrimRight(value, "\n"), lspbridge.HoverRun{})
+			w.Write(strings.TrimRight(value, "\n"), lspbridge.HoverRun{})
 		case lang != "":
-			w.code(value, lang, lspbridge.HoverRun{})
+			w.Code(value, lang, lspbridge.HoverRun{})
 		default:
-			source := []byte(value)
-			w.node(hoverMarkdown.Parser().Parse(text.NewReader(source)), source, lspbridge.HoverRun{}, 0)
+			w.Markdown(value)
 		}
 	}
-	if !w.hasMDN && len(w.content.Runs) > 0 {
-		run := w.content.Runs[0]
+	if !w.HasMDN && len(w.Content.Runs) > 0 {
+		run := w.Content.Runs[0]
 		if run.Start == 0 && run.Style&lspbridge.CodeBlock != 0 {
 			switch language {
 			case "typescript", "typescriptreact", "javascript", "javascriptreact":
-				if dest := jsReference(w.text.String()[:run.End]); dest != "" {
-					w.newline = true
-					w.write("MDN Reference", lspbridge.HoverRun{URL: dest})
+				if dest := jsReference(w.Text()[:run.End]); dest != "" {
+					w.Newline = true
+					w.Write("MDN Reference", lspbridge.HoverRun{URL: dest})
 				}
 			}
 		}
 	}
-	w.content.Hover = w.text.String()
-	return w.content, nil
-}
-
-type hoverWriter struct {
-	text    strings.Builder
-	content lspbridge.HoverContent
-	newline bool
-	hasMDN  bool
-}
-
-func (w *hoverWriter) write(value string, run lspbridge.HoverRun) {
-	if value == "" {
-		return
-	}
-	if w.newline && w.text.Len() > 0 {
-		w.text.WriteByte('\n')
-	}
-	w.newline = false
-	run.Start = w.text.Len()
-	w.text.WriteString(strings.ReplaceAll(value, "\t", "    "))
-	run.End = w.text.Len()
-	if run.Style != 0 || run.URL != "" {
-		w.content.Runs = append(w.content.Runs, run)
-	}
-}
-
-func (w *hoverWriter) code(value, language string, run lspbridge.HoverRun) {
-	run.Style |= lspbridge.CodeBlock
-	run.Language = language
-	w.write(strings.TrimSuffix(value, "\n"), run)
-}
-
-func markdownText(b []byte) string {
-	return string(util.ResolveEntityNames(util.ResolveNumericReferences(util.UnescapePunctuations(b))))
-}
-
-func (w *hoverWriter) link(dest []byte) string {
-	raw := markdownText(dest)
-	u, err := url.Parse(raw)
-	if err != nil || u.Hostname() == "" || u.User != nil || u.Scheme != "http" && u.Scheme != "https" {
-		return ""
-	}
-	if strings.EqualFold(u.Hostname(), "developer.mozilla.org") {
-		w.hasMDN = true
-	}
-	return raw
-}
-
-// Flatten the parsed document into inert, styled text. Raw HTML is never
-// rendered and images contribute only their alternative text.
-func (w *hoverWriter) node(n ast.Node, src []byte, run lspbridge.HoverRun, depth int) {
-	if n.Type() == ast.TypeBlock && n.PreviousSibling() != nil {
-		w.newline = true
-	}
-	switch v := n.(type) {
-	case *ast.Text:
-		b := v.Segment.Value(src)
-		if run.Style&lspbridge.InlineCode != 0 {
-			w.write(strings.ReplaceAll(string(b), "\n", " "), run)
-		} else {
-			w.write(markdownText(b), run)
-			if v.HardLineBreak() {
-				w.newline = true
-			} else if v.SoftLineBreak() {
-				w.write(" ", run)
-			}
-		}
-	case *ast.String:
-		w.write(string(v.Value), run)
-	case *ast.FencedCodeBlock:
-		w.code(string(v.Lines().Value(src)), string(v.Language(src)), run)
-	case *ast.CodeBlock:
-		w.code(string(v.Lines().Value(src)), "", run)
-	case *ast.CodeSpan:
-		run.Style |= lspbridge.InlineCode
-	case *ast.Emphasis:
-		if v.Level == 2 {
-			run.Style |= lspbridge.Strong
-		} else {
-			run.Style |= lspbridge.Emphasis
-		}
-	case *ast.Heading:
-		run.Style |= lspbridge.Heading | lspbridge.Strong
-	case *ast.Blockquote:
-		run.Style |= lspbridge.Quote
-	case *ast.ThematicBreak:
-		run.Style |= lspbridge.Rule
-		w.write("—", run)
-	case *ast.List:
-		number := v.Start
-		for item := v.FirstChild(); item != nil; item = item.NextSibling() {
-			marker := "• "
-			if v.IsOrdered() {
-				marker = fmt.Sprintf("%d. ", number)
-				number++
-			}
-			w.newline = true
-			w.write(strings.Repeat("  ", min(depth, 12))+marker, run)
-			for child := item.FirstChild(); child != nil; child = child.NextSibling() {
-				w.node(child, src, run, depth+1)
-			}
-		}
-		return
-	case *ast.Link:
-		run.URL = w.link(v.Destination)
-	case *ast.AutoLink:
-		run.URL = w.link(v.URL(src))
-		w.write(string(v.Label(src)), run)
-	case *ast.RawHTML:
-		if tag := strings.ToLower(string(v.Segments.Value(src))); tag == "<br>" || tag == "<br/>" || tag == "<br />" {
-			w.newline = true
-		}
-	case *ext.Strikethrough:
-		run.Style |= lspbridge.Strike
-	case *ext.TableHeader:
-		run.Style |= lspbridge.Strong
-	case *ext.TableCell:
-		if v.PreviousSibling() != nil {
-			w.newline = false
-			w.write("  │  ", run)
-		}
-	case *ext.TaskCheckBox:
-		if v.IsChecked {
-			w.write("☑ ", run)
-		} else {
-			w.write("☐ ", run)
-		}
-	}
-	for child := n.FirstChild(); child != nil; child = child.NextSibling() {
-		w.node(child, src, run, depth)
-	}
+	return w.Result(), nil
 }

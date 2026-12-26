@@ -55,7 +55,7 @@ func (a *app) syncKeyboard() {
 	k := &a.keys
 	f := keyFocus{area: a.focus, dialog: a.dialog, profile: a.prefs.KeyboardMode}
 	switch {
-	case a.settings != nil:
+	case a.settings != nil && a.picker == nil:
 		f.area, f.field = "settings", a.shortcutField()
 	case a.treeMenu != nil || a.status.menu != 0:
 		f.area = "menu"
@@ -83,6 +83,7 @@ func (a *app) syncKeyboard() {
 }
 
 func (a *app) key(e event) {
+	a.extensions.input = time.Now()
 	a.bindEditor()
 	a.syncFind()
 	a.wrapWork = nil
@@ -403,10 +404,10 @@ func (a *app) fieldChanged(f *input, before string) {
 		return
 	}
 	switch {
-	case a.settings != nil:
-		a.filterShortcuts()
 	case a.picker != nil:
 		a.filterCommands()
+	case a.settings != nil:
+		a.filterShortcuts()
 	case a.naming != nil:
 		a.naming.problem = ""
 	case a.welcome != nil:

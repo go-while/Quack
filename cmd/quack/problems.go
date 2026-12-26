@@ -26,7 +26,11 @@ const (
 // The last report of a file stays until the next one, so the list doesn't blink
 // while a server checks an edit, or go away with an idle server.
 type projectProblems struct {
-	files            map[string][]lspbridge.Diagnostic // errors first
+	owner            map[string]string                            // the group that reported each of files
+	files            map[string][]lspbridge.Diagnostic            // errors first
+	published        map[string]map[string][]lspbridge.Diagnostic // by extension, then like files
+	muted            bool                                         // leave out files, since servers are off
+	shown            map[string][]lspbridge.Diagnostic            // all of them
 	folded           map[string]bool
 	tabs             map[string]bool // whose server only checks open files
 	row              position
@@ -84,7 +88,8 @@ func (a *app) pollProblems() {
 // Fixing the last problem closes the panel for good, so it doesn't pop up again
 // with the next typo. A server that is still loading the project only hides it.
 func (a *app) closeEmptyProblems() {
-	if len(a.session.problems.files) == 0 {
+	a.muteProblems()
+	if len(a.session.problems.shown) == 0 {
 		a.ProblemsPanel = false
 	}
 }
@@ -92,17 +97,18 @@ func (a *app) closeEmptyProblems() {
 func (p *projectProblems) update(r *lspbridge.ProjectReport) {
 	if p.files == nil {
 		p.files, p.folded = make(map[string][]lspbridge.Diagnostic), make(map[string]bool)
+		p.owner = make(map[string]string)
 	}
 	if r.Reset {
 		for name := range p.files {
-			if _, group := lspbridge.Language(name); group == r.Group {
+			if p.owner[name] == r.Group {
 				delete(p.files, name)
 			}
 		}
 	}
 	for name, items := range r.Files {
 		if items = sortProblems(items); len(items) > 0 {
-			p.files[name] = items
+			p.files[name], p.owner[name] = items, r.Group
 		} else {
 			delete(p.files, name)
 			delete(p.folded, name)
@@ -111,11 +117,72 @@ func (p *projectProblems) update(r *lspbridge.ProjectReport) {
 	p.layout()
 }
 
+// Replace what an extension has published. This never changes what servers say.
+func (p *projectProblems) publish(id string, files map[string][]lspbridge.Diagnostic) (had bool) {
+	if p.published == nil {
+		p.published = make(map[string]map[string][]lspbridge.Diagnostic)
+	}
+	if p.folded == nil {
+		p.folded = make(map[string]bool)
+	}
+	had = p.published[id] != nil
+	delete(p.published, id)
+	if len(files) > 0 {
+		p.published[id] = files
+	}
+	p.layout()
+	return had
+}
+
+// Forget the problems of extensions that are gone.
+func (p *projectProblems) keep(installed func(string) bool) (changed bool) {
+	n := len(p.published)
+	maps.DeleteFunc(p.published, func(id string, _ map[string][]lspbridge.Diagnostic) bool { return !installed(id) })
+	if changed = len(p.published) != n; changed {
+		p.layout()
+	}
+	return changed
+}
+
+// A compiler often repeats what its language server says. Show that once.
+func (p *projectProblems) merge() {
+	p.shown = p.files
+	if p.muted {
+		p.shown = nil
+	}
+	if len(p.published) == 0 {
+		return
+	}
+	if p.shown = maps.Clone(p.shown); p.shown == nil {
+		p.shown = make(map[string][]lspbridge.Diagnostic)
+	}
+	type key struct {
+		at      lspbridge.Position
+		message string
+	}
+	for _, id := range slices.Sorted(maps.Keys(p.published)) {
+		for name, items := range p.published[id] {
+			list, seen := slices.Clone(p.shown[name]), make(map[key]bool)
+			for _, v := range list {
+				seen[key{v.Range.Start, v.Message}] = true
+			}
+			for _, v := range items {
+				if k := (key{v.Range.Start, v.Message}); !seen[k] {
+					seen[k] = true
+					list = append(list, v)
+				}
+			}
+			p.shown[name] = sortProblems(list)
+		}
+	}
+}
+
 // Files with errors come before those that only have warnings.
 func (p *projectProblems) layout() {
+	p.merge()
 	p.rows, p.errors, p.warnings = nil, 0, 0
 	var heads []problemRow
-	for name, items := range p.files {
+	for name, items := range p.shown {
 		h := problemRow{name: name}
 		h.errors, h.warnings = countProblems(items)
 		p.errors += h.errors
@@ -136,7 +203,7 @@ func (p *projectProblems) layout() {
 		if p.folded[h.name] {
 			continue
 		}
-		items := p.files[h.name]
+		items := p.shown[h.name]
 		for i := range items {
 			p.rows = append(p.rows, problemRow{name: h.name, item: &items[i]})
 		}
@@ -144,11 +211,11 @@ func (p *projectProblems) layout() {
 }
 
 // Whether problems in this tab depend on it being open.
-func (t *tab) reportsOpen(group string) bool {
+func (a *app) reportsOpen(t *tab, group string) bool {
 	if t.Untitled || t.Binary || t.missing || t.diff != nil || !lspbridge.NeedsOpenFiles(group) {
 		return false
 	}
-	_, g := lspbridge.Language(t.Name)
+	_, g := a.language(t.Name)
 	return g == group
 }
 
@@ -158,7 +225,7 @@ func (a *app) dropClosedProblems() {
 	p, open, same := &a.session.problems, 0, true
 	each := func(visit func(string)) {
 		for _, t := range a.Tabs {
-			if _, group := lspbridge.Language(t.Name); t.reportsOpen(group) {
+			if _, group := a.language(t.Name); a.reportsOpen(t, group) {
 				visit(t.Name)
 			}
 		}
@@ -218,8 +285,24 @@ func sortProblems(items []lspbridge.Diagnostic) []lspbridge.Diagnostic {
 
 // The panel stays up in files without a language server, such as a README.
 func (a *app) showsProblems() bool {
-	return a.session != nil && a.settings == nil && a.prefs.EnableLSP && a.TrustLSP && a.remote == nil &&
-		a.doc() != nil && !a.doc().readOnly
+	if a.session == nil {
+		return false
+	}
+	servers := a.muteProblems()
+	if a.settings != nil || a.remote != nil || a.doc() == nil || a.doc().readOnly {
+		return false
+	}
+	return servers || len(a.session.problems.published) > 0
+}
+
+// Leave out what servers said before the user turned them off.
+func (a *app) muteProblems() (servers bool) {
+	p := &a.session.problems
+	if servers = a.prefs.EnableLSP && a.TrustLSP; p.muted == servers {
+		p.muted = !servers
+		p.layout()
+	}
+	return servers
 }
 
 func (a *app) problemRows() []problemRow {
@@ -266,7 +349,7 @@ func (a *app) toggleProblems() {
 		a.message("Turn on LSP in this project to see problems")
 		return
 	}
-	if len(a.session.problems.files) == 0 {
+	if len(a.session.problems.shown) == 0 {
 		a.message("No problems found")
 		return
 	}
@@ -281,7 +364,7 @@ func (a *app) problemsLimits() (space, least, most int) {
 }
 
 func (a *app) problemsHeight() int {
-	if a.session == nil || !a.ProblemsPanel || !a.showsProblems() || len(a.session.problems.files) == 0 {
+	if a.session == nil || !a.ProblemsPanel || !a.showsProblems() || len(a.session.problems.shown) == 0 {
 		return 0
 	}
 	share := a.ProblemsShare
@@ -456,7 +539,7 @@ func (a *app) drawProblems() {
 	a.clip = box{b.x, b.y, closing.x - b.x, problemsBar}
 	x := a.note(b.x+14, mid+4, "Problems", a.fg) + 16
 	x = a.drawProblemCounts(x, mid, a.session.problems.errors, a.session.problems.warnings)
-	if n := len(a.session.problems.files); n > 0 {
+	if n := len(a.session.problems.shown); n > 0 {
 		a.note(x, mid+4, "in "+plural(n, "file"), a.dim)
 	}
 	a.full()

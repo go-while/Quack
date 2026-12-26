@@ -1,0 +1,124 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "quack.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "name", "version", "api"],
+  "if": { "required": ["main"] },
+  "then": { "anyOf": [{ "required": ["commands"] }, { "required": ["views"] }] },
+  "else": { "required": ["languageServers"], "not": { "anyOf": [{ "required": ["commands"] }, { "required": ["views"] }] } },
+  "properties": {
+    "$schema": { "type": "string" },
+    "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)+$", "maxLength": 64, "description": "publisher.name, in lowercase. Settings and storage belong to it, so don't change it." },
+    "name": { "type": "string", "minLength": 1, "maxLength": 40 },
+    "version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
+    "description": { "type": "string" },
+    "api": { "const": 1 },
+    "main": { "type": "string", "pattern": "\\.ts$", "description": "The file that exports activate. Leave it out if the extension only adds language servers." },
+    "commands": {
+      "type": "object",
+      "maxProperties": 100,
+      "propertyNames": { "pattern": "^[a-z][a-zA-Z0-9-]*$" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["title"],
+        "properties": { "title": { "type": "string", "minLength": 1, "maxLength": 80, "description": "Shown in the command palette after the name of the extension." },
+          "shortcut": { "type": "string", "pattern": "^(((Ctrl\\+(Alt\\+)?|Alt\\+)(Shift\\+)?[A-Z0-9]|(Ctrl\\+)?(Alt\\+)?(Shift\\+)?F([1-9]|1[0-2]))( (Ctrl\\+)?(Alt\\+)?(Shift\\+)?[A-Z0-9])?)?$", "description": "A suggestion such as Ctrl+Alt+K or Ctrl+Alt+K S. It works only while nothing else has it, and the user can change it in Settings." } }
+      }
+    },
+    "views": {
+      "type": "object",
+      "maxProperties": 20,
+      "propertyNames": { "pattern": "^[a-z][a-zA-Z0-9-]*$" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["title"],
+        "properties": { "title": { "type": "string", "minLength": 1, "maxLength": 40, "description": "Shown above the list in the sidebar, and in the command palette." },
+          "shortcut": { "type": "string", "pattern": "^(((Ctrl\\+(Alt\\+)?|Alt\\+)(Shift\\+)?[A-Z0-9]|(Ctrl\\+)?(Alt\\+)?(Shift\\+)?F([1-9]|1[0-2]))( (Ctrl\\+)?(Alt\\+)?(Shift\\+)?[A-Z0-9])?)?$", "description": "A suggestion such as Ctrl+Alt+K or Ctrl+Alt+K S. It works only while nothing else has it, and the user can change it in Settings." },
+          "refreshOnFocus": { "type": "boolean", "description": "Ask for the items again when the window gets the focus, at most once a minute." } }
+      }
+    },
+    "languageServers": {
+      "type": "object",
+      "maxProperties": 10,
+      "description": "Language servers for files that Quack has none for. They need no code. The user installs the server.",
+      "propertyNames": { "pattern": "^[a-z][a-zA-Z0-9-]*$" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["title", "command", "languages"],
+        "properties": {
+          "title": { "type": "string", "minLength": 1, "maxLength": 40, "description": "Shown when the user clicks the language in the status bar." },
+          "command": { "type": "array", "minItems": 1, "items": { "type": "string" }, "description": "The program and its arguments. It must speak LSP over its input and output, which often needs --stdio. Use a name on PATH, or ./name for a file in the project. There is no shell. At most 300 bytes, all of which the user sees." },
+          "languages": {
+            "type": "object",
+            "minProperties": 1,
+            "maxProperties": 20,
+            "description": "Language IDs of LSP with their files, such as { \"zig\": [\".zig\"] }.",
+            "propertyNames": { "pattern": "^[a-z][a-zA-Z0-9+#._-]*$", "maxLength": 40 },
+            "additionalProperties": { "type": "array", "minItems": 1, "maxItems": 50, "items": { "type": "string", "minLength": 1, "maxLength": 60, "pattern": "^(\\.[^A-Z./\\\\\\s]+|[^./\\\\\\s][^/\\\\\\s]*)$" }, "description": "Lowercase extensions such as .zig, or whole file names such as Justfile." }
+          },
+          "projectFiles": { "type": "array", "maxItems": 50, "items": { "type": "string", "minLength": 1, "maxLength": 60, "pattern": "^[^/\\\\*]+$" }, "description": "Names of other files, such as build.zig.zon, whose changes on disk the server hears about." },
+          "initializationOptions": { "type": "object", "description": "Sent to the server when it starts." },
+          "settings": { "type": "object", "description": "Answers to workspace/configuration, by section. Also sent once after the start." }
+        }
+      }
+    },
+    "permissions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "documents": { "enum": ["read", "edit"], "description": "Open documents. edit includes read." },
+        "project": { "const": "read", "description": "Files of the project." },
+        "hosts": { "type": "array", "items": { "type": "string", "pattern": "^[a-z0-9.-]+$" }, "description": "Exact host names for https requests." },
+        "git": { "enum": ["read", "checkout"], "description": "read gives the names of branches and remotes. checkout can also fetch and switch branches and show the push review." },
+        "commands": { "type": "array", "uniqueItems": true, "items": { "enum": ["addCursorAbove", "addCursorBelow", "deleteLine", "duplicateLineDown", "duplicateLineUp", "expandSelection", "find", "findInProject", "findNext", "findPrevious", "goBack", "goForward", "goToLastEdit", "goToLine", "goToMatchingBracket", "goToSymbol", "indentWithSpaces", "indentWithTabs", "insertLineAbove", "insertLineBelow", "joinLines", "lastTab", "lowercase", "moveLineDown", "moveLineUp", "newTab", "nextChangedFile", "nextGitChange", "nextTab", "previousChangedFile", "previousGitChange", "previousTab", "quickOpen", "redo", "reopenTab", "replace", "revealFile", "save", "saveAll", "selectAll", "selectAllOccurrences", "selectBrackets", "selectLine", "selectNextOccurrence", "shrinkSelection", "sortLinesAscending", "sortLinesDescending", "splitSelection", "switchTest", "toggleBranchPanel", "toggleComment", "toggleFileBlame", "toggleGitView", "toggleLineBlame", "toggleProblems", "toggleWordWrap", "trimWhitespace", "undo", "uppercase"] }, "description": "Commands of Quack for ctx.run. The user sees their names." },
+        "programs": {
+          "type": "object",
+          "maxProperties": 10,
+          "description": "Programs for ctx.exec, each as a list with the program and its arguments. The user sees all of it. Use a name on PATH, or ./name for a file in the project. There is no shell. At most 300 bytes each.",
+          "propertyNames": { "pattern": "^[a-z][a-zA-Z0-9-]*$" },
+          "additionalProperties": { "type": "array", "minItems": 1, "items": { "type": "string" } }
+        },
+        "customPrograms": {
+          "type": "object",
+          "maxProperties": 10,
+          "description": "Programs for ctx.exec that the user types in once for each project, such as a build command. The value is a title for the field.",
+          "propertyNames": { "pattern": "^[a-z][a-zA-Z0-9-]*$" },
+          "additionalProperties": { "type": "string", "minLength": 1, "maxLength": 40 }
+        },
+        "accounts": {
+          "type": "object",
+          "maxProperties": 10,
+          "description": "Services that the user can sign in to. Quack keeps the token and adds it to requests.",
+          "propertyNames": { "pattern": "^[a-z][a-zA-Z0-9-]*$" },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["title", "whoami"],
+            "properties": {
+              "title": { "type": "string", "minLength": 1, "maxLength": 40 },
+              "server": { "type": "string", "description": "The API's host name with an optional port. Without it, the user enters one." },
+              "whoami": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["path", "name"],
+                "description": "A GET request that tells whose token it is.",
+                "properties": {
+                  "path": { "type": "string", "pattern": "^/" },
+                  "name": { "type": "string", "description": "The field of the JSON response with the account name." }
+                }
+              },
+              "auth": { "enum": ["bearer", "token", "private-token"], "description": "How to send the token: Authorization: Bearer, Authorization: token, or Private-Token. bearer by default." },
+              "tokenCommand": { "type": "array", "minItems": 1, "maxItems": 12, "items": { "type": "string" }, "description": "A program that prints a token, if the user chooses it. {account} and {server} are replaced. At most 60 bytes in all, without spaces in an argument." },
+              "gitServer": { "type": "string", "description": "Offer the login that Git has for this server. It must be the server itself or the end of its name, such as example.com for api.example.com, or {server} if the user enters the server." },
+              "write": { "type": "boolean", "description": "Allow ctx.send. The user confirms every request." }
+            }
+          }
+        }
+      }
+    }
+  }
+}

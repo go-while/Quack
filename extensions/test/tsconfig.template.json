@@ -1,0 +1,7 @@
+{
+  "extends": "./tsconfig.json",
+  "include": [
+    "../sdk/template/src",
+    "../sdk/*.d.ts"
+  ]
+}

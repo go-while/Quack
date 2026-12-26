@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"time"
@@ -156,14 +157,22 @@ func (p *project) query(ctx context.Context, q lspbridge.Request) (r lspbridge.R
 		return r, errors.New("unsupported action")
 	}
 	language, command, args := p.languageFor(q.Name)
+	_, group := q.Server.Language(q.Name)
+	if command == "" && group != "" {
+		language, _ = q.Server.Language(q.Name)
+		command, args = q.Server.Command[0], q.Server.Command[1:]
+	} else {
+		q.Server = nil // Quack's own servers go first
+	}
 	if command == "" {
 		return r, errors.New("no language server configured for this file type")
 	}
-	starting := p.active == nil || p.active.cmd.Args[0] != command
+	starting := p.active == nil || p.active.cmd.Args[0] != command || !reflect.DeepEqual(p.active.config, q.Server)
 	if starting {
-		_, group := lspbridge.Language(q.Name)
 		name := command
-		if command == "node" {
+		if q.Server != nil {
+			name = q.Server.Title
+		} else if command == "node" {
 			name = "tsc"
 		}
 		p.status = lspbridge.ServerStatus{Group: group, Name: name}
@@ -171,6 +180,7 @@ func (p *project) query(ctx context.Context, q lspbridge.Request) (r lspbridge.R
 		folder := map[string]string{"uri": fileURI(p.root), "name": filepath.Base(p.root)}
 		p.active, err = startServer(command, args, folder)
 		if err == nil {
+			p.active.config = q.Server
 			cmd := p.active.cmd
 			p.status.Path, p.status.Args, p.status.PID = cmd.Path, cmd.Args[1:], cmd.Process.Pid
 		}
@@ -195,7 +205,6 @@ func (p *project) query(ctx context.Context, q lspbridge.Request) (r lspbridge.R
 	stop := context.AfterFunc(ctx, func() { terminate(cmd) })
 	defer stop()
 	if p.whole && (starting || q.Action == lspbridge.Diagnostics) {
-		_, group := lspbridge.Language(q.Name)
 		if err = p.active.syncDisk(p.root, group); err != nil {
 			return r, p.failed(err)
 		}

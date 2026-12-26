@@ -9,12 +9,13 @@ const (
 	shortcutSettings
 	scrollingSettings
 	projectSettings
+	extensionsSettings
 	settingsGroups
 )
 
-var settingsTitles = [settingsGroups]string{"Appearance", "Editor", "Shortcuts", "Scrolling", "Project tools"}
+var settingsTitles = [settingsGroups]string{"Appearance", "Editor", "Shortcuts", "Scrolling", "Project tools", "Extensions"}
 
-var settingsIcons = [settingsGroups]symbol{iconPalette, iconEditor, iconRegular, iconMouse, iconWrench}
+var settingsIcons = [settingsGroups]symbol{iconPalette, iconEditor, iconRegular, iconMouse, iconWrench, iconExtension}
 
 const (
 	settingsTabInset = 20 // clear of the slanted sides

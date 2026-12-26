@@ -16,7 +16,7 @@ func (a *app) control(id setting, b box) bool {
 		}
 		return true
 	}
-	return !s.open && a.my >= a.barHeight() && b.has(a.mx, a.my) && (id < firstShortcut || a.my >= s.keys.listTop)
+	return !s.open && a.picker == nil && a.my >= a.barHeight() && b.has(a.mx, a.my) && (id < firstShortcut || a.my >= s.keys.listTop)
 }
 
 const (
@@ -130,6 +130,8 @@ func (a *app) settingsHeight(c settingsColumn) int {
 		return h + c.togglesH(a.editorToggles()) + a.minimapToggle().height() + minimapGap
 	case shortcutSettings:
 		return h + a.shortcutsHeight(c)
+	case extensionsSettings:
+		return h + a.extensionsHeight(c)
 	case scrollingSettings:
 		h += c.togglesH(a.scrollingToggles()) + 2*sliderH
 		if a.cadence.discrete {
@@ -198,6 +200,8 @@ func (a *app) settingsView() {
 		a.scrollingSettings(c)
 	case projectSettings:
 		a.projectSettings(c)
+	case extensionsSettings:
+		a.extensionSettings(c)
 	}
 	a.shiftY = scrollShift{}
 	track := box{a.w - scrollW, topBar, scrollW, view.height}

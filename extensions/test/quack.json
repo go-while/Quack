@@ -1,0 +1,34 @@
+{
+  "$schema": "../sdk/manifest.schema.json",
+  "id": "test.api",
+  "name": "API Test",
+  "version": "1.0.0",
+  "api": 1,
+  "main": "src/main.ts",
+  "commands": {
+    "editor": { "title": "Use the Editor", "shortcut": "Ctrl+Alt+K E" },
+    "programs": { "title": "Run Programs" },
+    "services": { "title": "Use Services" },
+    "wrong": { "title": "Use It Wrongly" }
+  },
+  "views": {
+    "list": { "title": "List", "shortcut": "F9", "refreshOnFocus": true }
+  },
+  "permissions": {
+    "documents": "edit",
+    "project": "read",
+    "hosts": ["example.com"],
+    "git": "checkout",
+    "commands": ["save"],
+    "programs": { "check": ["make", "check"] },
+    "customPrograms": { "build": "Build command" },
+    "accounts": {
+      "example": {
+        "title": "Example",
+        "server": "api.example.com",
+        "whoami": { "path": "/user", "name": "login" },
+        "write": true
+      }
+    }
+  }
+}

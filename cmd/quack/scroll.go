@@ -265,6 +265,9 @@ func (a *app) sidebarAt(y int) sidebarPane {
 	if a.rebaseShown() {
 		return a.rebasePane()
 	}
+	if a.viewShown() {
+		return a.viewPane()
+	}
 	if b := a.conflictsPanel(); b.h > 0 && y >= b.y && y < b.y+b.h {
 		return a.conflictPane()
 	}
@@ -286,6 +289,8 @@ func (p sidebarPane) scrollMode() string {
 		return "conflictScroll"
 	case rebaseRows:
 		return "rebaseScroll"
+	case viewRows:
+		return "viewScroll"
 	}
 	if p.first > 1 {
 		return "stagedScroll"
@@ -504,6 +509,10 @@ func (a *app) scrollTarget(mode string) scrollList {
 		if a.rebaseShown() {
 			return a.rebasePane().scrollList
 		}
+	case "viewScroll":
+		if a.viewShown() {
+			return a.viewPane().scrollList
+		}
 	case "mergeScroll", "mergeTopScroll":
 		if c := a.merging(); c != nil {
 			v, f := a.mergeView(c)
@@ -517,7 +526,7 @@ func (a *app) scrollTarget(mode string) scrollList {
 			return a.commandLayout().scrollbar()
 		}
 	case "hoverScroll":
-		if c := a.activeHoverCard(); c != nil {
+		if c := a.selectableCard(); c != nil {
 			return a.hoverList(c).withTrack(c.track())
 		}
 	case "settings":
@@ -830,7 +839,7 @@ func (a *app) animateScroll(now time.Time) {
 	var s scrollList
 	switch {
 	case a.drag == "hoverSelect":
-		s = a.hoverList(a.activeHoverCard())
+		s = a.hoverList(a.selectableCard())
 	case a.drag == messageDrag && a.inspection() != nil:
 		s = a.sidebarList()
 	case a.drag == "select" && a.doc() != nil:
@@ -858,7 +867,7 @@ func (a *app) animateScroll(now time.Time) {
 	}
 	if wheel || !last.IsZero() {
 		if a.drag == "hoverSelect" {
-			a.hoverPointer(a.activeHoverCard())
+			a.hoverPointer(a.selectableCard())
 		} else if a.drag == messageDrag {
 			a.extendMessage()
 		} else {
@@ -903,6 +912,8 @@ func (a *app) scrollAt(e event, now time.Time) {
 		a.tabRow.follow = false
 	case a.drag != "select" && a.problemsPanel().has(e.x, e.y):
 		s = a.problemsList()
+	case a.page() != nil:
+		s = a.hoverList(&a.page().card)
 	case merge != nil:
 		v, f := a.mergeView(merge)
 		merge.versionsLead = e.y < f.bar.y

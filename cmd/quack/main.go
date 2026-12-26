@@ -187,6 +187,9 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 	defer a.minimap.stop()
 	defer a.goTypes.stop()
 	defer a.stopLSP()
+	defer a.stopExtensions()
+	defer a.extensions.programs.end()
+	defer a.stopChoosing()
 	defer a.cancelScan()
 	a.git.requested = true
 	if s.remote == nil {
@@ -374,6 +377,7 @@ func (a *app) gainFocus() {
 			a.checkDisk()
 			a.rebuild()
 		}
+		a.focusView(time.Now())
 	}
 	a.focused = true
 }
