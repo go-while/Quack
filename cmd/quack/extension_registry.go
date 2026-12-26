@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"image"
-	"image/png"
 	"io"
 	"net/http"
 	"os"
@@ -259,7 +258,7 @@ func (a *app) pollRegistry() {
 				clear(c.images)
 				clear(a.avatarTiles)
 			}
-			c.images[im.hash] = im.img
+			c.images[im.key] = im.img
 			a.paint = true
 		default:
 			if changed {
@@ -277,8 +276,8 @@ func (a *app) pollRegistry() {
 }
 
 type registryImage struct {
-	hash string
-	img  *image.NRGBA
+	key string
+	img *image.NRGBA
 }
 
 func readRegistryImage(ctx context.Context, source, hash string) *image.NRGBA {
@@ -296,11 +295,48 @@ func readRegistryImage(ctx context.Context, source, hash string) *image.NRGBA {
 		}
 		cacheData(ctx, key, b)
 	}
-	cfg, err := png.DecodeConfig(bytes.NewReader(b))
-	if err != nil || cfg.Width > 1200 || cfg.Height > 1200 {
+	return decodeExtensionImage(b, false)
+}
+
+// Folder installs and direct Git installs can have icons without a registry.
+// Resolve them inside the extension, even when a folder contains symlinks.
+func readExtensionIcon(dir, name string) *image.NRGBA {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
 		return nil
 	}
-	src, err := png.Decode(bytes.NewReader(b))
+	defer root.Close()
+	const limit = 4 << 20
+	name = filepath.FromSlash(name)
+	info, err := root.Stat(name)
+	if err != nil || !info.Mode().IsRegular() || info.Size() > limit {
+		return nil
+	}
+	f, err := root.Open(name)
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, limit+1))
+	if err != nil || len(b) > limit {
+		return nil
+	}
+	return decodeExtensionImage(b, true)
+}
+
+func decodeExtensionImage(b []byte, local bool) *image.NRGBA {
+	cfg, format, err := image.DecodeConfig(bytes.NewReader(b))
+	if err != nil || format != "png" && !(local && format == "jpeg") {
+		return nil
+	}
+	if local {
+		if cfg.Width > 8192 || cfg.Height > 8192 || cfg.Width*cfg.Height > 16<<20 {
+			return nil
+		}
+	} else if cfg.Width > 1200 || cfg.Height > 1200 {
+		return nil
+	}
+	src, _, err := image.Decode(bytes.NewReader(b))
 	if err != nil {
 		return nil
 	}
@@ -310,20 +346,41 @@ func readRegistryImage(ctx context.Context, source, hash string) *image.NRGBA {
 	return dst
 }
 
+func (a *app) installedIcon(b box, v *installedExtension) {
+	if v.Icon != "" {
+		dir, name := v.dir, v.Icon
+		a.extensionImage(b, filepath.Join(dir, name)+"\x00"+v.source.Commit, func(context.Context) *image.NRGBA {
+			return readExtensionIcon(dir, name)
+		})
+		return
+	}
+	e := a.extensions.catalog.byID[v.ID]
+	if !e.sameRepo(v) {
+		e = listing{}
+	}
+	a.listingImage(b, e.source, e.Icon)
+}
+
+func (a *app) listingImage(b box, source, hash string) {
+	a.extensionImage(b, hash, func(ctx context.Context) *image.NRGBA {
+		return readRegistryImage(ctx, source, hash)
+	})
+}
+
 // Load only visible icons and screenshots. Reuse Quack's RGBA atlas and its
 // invalidation on a DPI change. A color tile fits at most 256 pixels across.
-func (a *app) listingImage(b box, source, hash string) {
+func (a *app) extensionImage(b box, key string, load func(context.Context) *image.NRGBA) {
 	if b.y+b.h < a.barHeight() || b.y > a.h {
 		return
 	}
 	c := &a.extensions.catalog
-	src, ok := c.images[hash]
-	if !ok && hash != "" && c.ctx != nil && c.pending < 3 {
-		c.images[hash] = nil
+	src, ok := c.images[key]
+	if !ok && key != "" && c.ctx != nil && c.pending < 3 {
+		c.images[key] = nil
 		c.pending++
 		ctx, ch := c.ctx, c.loaded
 		go func() {
-			ch <- registryImage{hash, readRegistryImage(ctx, source, hash)}
+			ch <- registryImage{key, load(ctx)}
 			postWake()
 		}()
 	}

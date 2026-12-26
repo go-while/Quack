@@ -226,11 +226,7 @@ func (a *app) extensionSettings(c settingsColumn) {
 		}
 		t := a.extensionRow(v, c)
 		y := c.y + t.top + 22
-		e := x.catalog.byID[v.ID]
-		if !e.sameRepo(v) {
-			e = listing{}
-		}
-		a.listingImage(box{c.x, y - 15, 32, 32}, e.source, e.Icon)
+		a.installedIcon(box{c.x, y - 15, 32, 32}, v)
 		end := 0
 		for _, line := range t.name {
 			end = a.label(&a.strong, c.x+44, y, line, a.fg)

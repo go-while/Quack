@@ -285,3 +285,24 @@ func TestRegistryDetailActions(t *testing.T) {
 		t.Fatal("Back did not return to discovery")
 	}
 }
+
+func TestRegistryLocalIcon(t *testing.T) {
+	dir := t.TempDir()
+	must(t, os.Mkdir(filepath.Join(dir, "assets"), 0700))
+	icon := avatarFixture(t)
+	must(t, os.WriteFile(filepath.Join(dir, "assets", "icon.png"), icon, 0600))
+	if img := readExtensionIcon(dir, "assets/icon.png"); img == nil || img.Rect.Dx() != 10 {
+		t.Fatal("local extension icon missing")
+	}
+	outside := filepath.Join(t.TempDir(), "outside.png")
+	must(t, os.WriteFile(outside, icon, 0600))
+	if os.Symlink(outside, filepath.Join(dir, "link.png")) == nil && readExtensionIcon(dir, "link.png") != nil {
+		t.Fatal("followed a symlink outside of the extension")
+	}
+	must(t, os.WriteFile(filepath.Join(dir, "bad.png"), []byte("not an image"), 0600))
+	for _, path := range []string{"assets", "bad.png", "missing.png", outside} {
+		if readExtensionIcon(dir, path) != nil {
+			t.Fatal("accepted", path)
+		}
+	}
+}
