@@ -119,17 +119,28 @@ const project = {
   readFile: (path, options) => call("project.readFile", { path }, options),
 }
 
+const response = r => ({
+  status: r.status, ok: r.status >= 200 && r.status < 300, url: r.url, headers: r.headers,
+  async text() { return r.body },
+  async json() { return JSON.parse(r.body) },
+})
 const http = {
   async fetch(url, options = {}) {
-    const { method = "GET", headers = {}, body = "", signal } = options
-    const r = await call("http.fetch", { url: String(url), method, headers, body }, { signal })
-    return {
-      status: r.status, ok: r.status >= 200 && r.status < 300, url: r.url, headers: r.headers,
-      async text() { return r.body },
-      async json() { return JSON.parse(r.body) },
-    }
+    const { method = "GET", headers = {}, body = "", account = "", signal } = options
+    if (account !== "") declaredAccount(account)
+    return response(await call("http.fetch", { url: String(url), method, headers, body, account }, { signal }))
   },
 }
+
+const declaredAccount = id => {
+  if (typeof id !== "string" || !native.account(id)) throw new QuackError("PermissionDenied", `Add "${id}" to permissions.accounts in quack.json`)
+}
+const accounts = {
+  async current(id) { declaredAccount(id); return (await call("accounts.current", { account: id })) || null },
+  async signOut(id) { declaredAccount(id); await call("accounts.signOut", { account: id }) },
+}
+
+const git = { status: options => call("git.status", undefined, options) }
 
 const storage = {
   get: key => call("storage.get", { key }),
@@ -187,11 +198,24 @@ function context(id, signal) {
       need(typeof id === "string" && native.declaredView(id), `Declare the view "${id}" in quack.json`)
       await own("ui.showView", { view: id })
     },
+    openExternal: url => own("ui.openExternal", { url: String(url) }),
+    async signIn(id, options = {}) {
+      declaredAccount(id)
+      return (await own("accounts.signIn", { account: id, server: options.server || "" })) || undefined
+    },
+    async send(url, options) {
+      const { method = "POST", headers = {}, body = "", account, summary = "" } = options
+      declaredAccount(account)
+      const r = await own("http.send", { url: String(url), method, headers, body, account, summary: String(summary) })
+      return r ? response(r) : undefined
+    },
+    async checkout({ remote, ref, branch }) { await own("git.checkout", { remote, ref, branch }) },
+    async reviewPush() { await own("git.reviewPush", {}) },
   }
 }
 
 return {
-  modules: { quack: { commands, views, documents, project, http, storage, ui, QuackError } },
+  modules: { quack: { commands, views, accounts, documents, git, project, http, storage, ui, QuackError } },
   globals,
   missing: (kind, ids) => ids.filter(id => !(kind === "command" ? handlers : providers).has(id)),
   abort(id) { const s = running.get(id); if (s) s._abort() },

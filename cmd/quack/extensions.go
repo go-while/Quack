@@ -31,6 +31,7 @@ const (
 	extensionChanges    = 250 * time.Millisecond // after the last edit
 	extensionNotices    = 250 * time.Millisecond // between two of them
 	extensionLabel      = 400 * time.Millisecond // until a slow command says so
+	extensionLinks      = 2 * time.Second        // between two links of a run
 	extensionCrashes    = 3
 	extensionInbox      = 256
 	maxExtensionEdits   = 1000
@@ -99,7 +100,8 @@ type extensionRun struct {
 	name    string
 	origin  extensionOrigin
 	labelAt time.Time
-	ask     uint64 // of the host, answered by the picker
+	linkAt  time.Time // earliest time to open the next link
+	ask     uint64    // of the host, answered by the picker
 	picker  *commandPalette
 }
 
@@ -479,6 +481,8 @@ func (c *extensionClient) handle(m extbridge.Message) func(*app) {
 				a.promptFor(c, r, m.ID, title, value)
 			}
 		}
+	case "ui.openExternal", "git.status", "git.checkout", "git.reviewPush", extbridge.Confirm, extbridge.Secret:
+		return c.handleService(m)
 	case "documents.active":
 		return func(a *app) { c.activeDocument(a, m.ID) }
 	case "documents.read":

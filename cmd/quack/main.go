@@ -375,6 +375,7 @@ func (a *app) gainFocus() {
 			a.checkDisk()
 			a.rebuild()
 		}
+		a.focusView(time.Now())
 	}
 	a.focused = true
 }

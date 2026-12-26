@@ -62,10 +62,15 @@ func open(t *testing.T, source string) *window {
 		}
 		return replaceFile(out, b)
 	}
+	return connect(t, extension(t, testManifest, map[string]string{"src/main.ts": source}), t.TempDir())
+}
+
+func openHostAgain(t *testing.T, w *window) *window { return connect(t, w.dir, w.root) }
+
+func connect(t *testing.T, dir, root string) *window {
 	inR, inW := io.Pipe()
 	outR, outW := io.Pipe()
-	w := &window{t: t, in: inW, got: make(chan extbridge.Message, 100), done: make(chan error, 1), root: t.TempDir(),
-		dir: extension(t, testManifest, map[string]string{"src/main.ts": source})}
+	w := &window{t: t, in: inW, got: make(chan extbridge.Message, 100), done: make(chan error, 1), root: root, dir: dir}
 	go func() { w.done <- newHost(outW).serve(inR); outW.Close() }()
 	go func() {
 		r := extbridge.NewReader(outR)
@@ -550,7 +555,7 @@ func TestTypesMatchRuntime(t *testing.T) {
 		t.Fatalf("runtime %q\ntypes   %q", got, want)
 	}
 	codes := regexp.MustCompile(`(?m)^    \| "([A-Z]\w+)"`).FindAllStringSubmatch(text, -1)
-	if len(codes) != 10 {
+	if len(codes) != 11 {
 		t.Fatalf("%d error codes", len(codes))
 	}
 }

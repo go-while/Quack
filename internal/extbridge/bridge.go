@@ -54,6 +54,7 @@ const (
 	Busy             = "Busy"
 	UserMoved        = "UserMoved"
 	Network          = "Network"
+	SignedOut        = "SignedOut"
 )
 
 func Errorf(code, message string) *Error { return &Error{code, message} }
@@ -117,6 +118,53 @@ type Page struct {
 type Status struct {
 	Text    string `json:"text"`
 	Command string `json:"command,omitempty"`
+}
+
+// Methods of calls that only the host makes. An extension can't.
+const (
+	HostPrefix = "host."
+	Confirm    = "host.confirm" // the reply is true or false
+	Secret     = "host.secret"  // the reply is a text, or null
+)
+
+// WriteRequest is what the user confirms before the host sends it. Fields
+// comes from the body. Summary is the extension's own description.
+type WriteRequest struct {
+	Run     uint64   `json:"run"`
+	Name    string   `json:"name"`
+	Server  string   `json:"server"`
+	Method  string   `json:"method"`
+	Path    string   `json:"path"`
+	Summary string   `json:"summary"`
+	Fields  []string `json:"fields,omitempty"`
+}
+
+type GitRemote struct {
+	Name   string `json:"name"`
+	Server string `json:"server"`
+	Path   string `json:"path"`
+}
+
+type GitPush struct {
+	Remote   string `json:"remote"`
+	Branch   string `json:"branch"`
+	UpToDate bool   `json:"upToDate"`
+}
+
+// GitStatus leaves out credentials in the addresses of remotes.
+type GitStatus struct {
+	Branch  string      `json:"branch"`
+	Head    string      `json:"head"`
+	Subject string      `json:"subject"`
+	Pushed  *GitPush    `json:"pushed"`
+	Remotes []GitRemote `json:"remotes"`
+}
+
+type GitCheckout struct {
+	Run    uint64 `json:"run"`
+	Remote string `json:"remote"`
+	Ref    string `json:"ref"`
+	Branch string `json:"branch"`
 }
 
 // Position is a zero-based line and a UTF-16 column in it.

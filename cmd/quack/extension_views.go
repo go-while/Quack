@@ -62,6 +62,7 @@ const (
 	viewDepth      = 10
 	maxViewRows    = 10000
 	viewRefresh    = 250 * time.Millisecond
+	viewFocus      = time.Minute // between two refreshes for the window's focus
 	viewQuiet      = time.Second // without input, before a restored view loads
 )
 
@@ -265,6 +266,15 @@ func (a *app) refreshSoon(ext, id string) {
 	if v := a.extensions.view; v != nil && v.extension == ext && v.id == id && v.refreshAt.IsZero() && v.due.IsZero() {
 		v.refreshAt = v.loadedAt.Add(viewRefresh)
 	}
+}
+
+// The user may have changed something in the browser. This never starts a host.
+func (a *app) focusView(now time.Time) {
+	v, c := a.extensions.view, a.extensions.client
+	if c == nil || c.ctx.Err() != nil || !a.viewShown() || v.ext == nil || !v.ext.Views[v.id].RefreshOnFocus || now.Sub(v.loadedAt) < viewFocus {
+		return
+	}
+	v.refreshAt = now
 }
 
 func (a *app) pollView(now time.Time) {

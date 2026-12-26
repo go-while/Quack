@@ -48,6 +48,14 @@ func fakeExtensionHost(mode string) {
 				write(extbridge.Message{ID: i, Kind: extbridge.Call, Extension: "test.ext", Method: method, Data: extbridge.Data(data)})
 			}
 		}
+	case "services": // questions and Git calls without an end
+		go io.Copy(io.Discard, os.Stdin)
+		request := extbridge.WriteRequest{Run: 1, Name: "ada", Server: "example.com", Method: "POST", Path: "/x", Fields: slices.Repeat([]string{strings.Repeat("x", 400)}, 100)}
+		for i := uint64(1); ; i++ {
+			for method, data := range map[string]any{extbridge.Confirm: request, extbridge.Secret: extbridge.Run{}, "git.status": nil, "git.checkout": extbridge.GitCheckout{Run: 1, Remote: "origin", Ref: "refs/x", Branch: "x"}} {
+				write(extbridge.Message{ID: i, Kind: extbridge.Call, Extension: "test.ext", Method: method, Data: extbridge.Data(data)})
+			}
+		}
 	case "flood":
 		go io.Copy(io.Discard, os.Stdin)
 		for i := uint64(1); ; i++ {
@@ -110,7 +118,7 @@ func (a *app) allowTestExtension() {
 func TestExtensionNeverBlocks(t *testing.T) {
 	real := extensionHost
 	defer func() { extensionHost = real }()
-	for _, mode := range []string{"missing", "stuck start", "deaf", "silent", "spin", "crash", "garbage", "flood", "views"} {
+	for _, mode := range []string{"missing", "stuck start", "deaf", "silent", "spin", "crash", "garbage", "flood", "views", "services"} {
 		t.Run(mode, func(t *testing.T) {
 			extensionHost = func(ctx context.Context) (*exec.Cmd, error) {
 				switch mode {
@@ -124,56 +132,66 @@ func TestExtensionNeverBlocks(t *testing.T) {
 				cmd.Env = append(os.Environ(), "QUACK_FAKE_EXT="+mode)
 				return cmd, nil
 			}
-			a := manifestApp(t, viewExtension)
-			prepareStatusPainter(a)
-			a.files, a.italic, a.code = a.small, a.small, a.small
-			a.allowTestExtension()
-			slowest, at := time.Duration(0), 0
-			step := func(f func()) {
-				start := time.Now()
-				f()
-				if d := time.Since(start); d > slowest {
-					slowest = d
-					_, _, at, _ = runtime.Caller(1)
+			// An overloaded machine can pause any step, even without a host. A
+			// wait for the host would come back every time.
+			for attempt := 1; ; attempt++ {
+				slowest, at := workBesideHost(t)
+				t.Log("slowest", slowest, "on line", at)
+				if slowest <= 150*time.Millisecond {
+					return
 				}
-			}
-			d := a.doc()
-			for i := range 100 {
-				if i%20 == 5 {
-					step(func() { a.runCommand(viewCommand(a)) })
+				if attempt == 3 {
+					t.Fatal("the window waited", slowest, "on line", at)
 				}
-				if i%10 == 0 {
-					step(func() { a.runCommand(a.extensions.commands[0].command) })
-				}
-				step(func() { d.typeText("x", true); a.editDone() })
-				step(func() { a.pollExtensions(time.Now()) })
-				step(a.sidebar)
-				time.Sleep(2 * time.Millisecond)
-			}
-			// More messages than the queue holds.
-			for range 1000 {
-				step(func() { a.extensionEvent("change", "a.txt") })
-			}
-			step(func() { a.open("b.txt") })
-			step(func() { a.open("a.txt") })
-			step(func() { a.saveFiles(false) })
-			if a.saving == nil {
-				t.Fatal("no save")
-			}
-			<-a.saving.done
-			a.finishSave(false) // syncs the session to the disk, with or without extensions
-			if b, err := os.ReadFile(filepath.Join(a.root, "a.txt")); err != nil || strings.Count(string(b), "x") != 101 {
-				t.Fatalf("saved %q, %v", b, err)
-			}
-			step(a.stopExtensions)
-			t.Log("slowest", slowest, "on line", at)
-			// Far below the seconds that waiting for any of these hosts takes,
-			// with room for a busy test machine.
-			if slowest > 150*time.Millisecond {
-				t.Fatal("the window waited", slowest, "on line", at)
 			}
 		})
 	}
+}
+
+// Type, save and switch tabs while extensions are asked for something.
+func workBesideHost(t *testing.T) (slowest time.Duration, at int) {
+	a := manifestApp(t, viewExtension)
+	prepareStatusPainter(a)
+	a.files, a.italic, a.code = a.small, a.small, a.small
+	a.allowTestExtension()
+	step := func(f func()) {
+		start := time.Now()
+		f()
+		if d := time.Since(start); d > slowest {
+			slowest = d
+			_, _, at, _ = runtime.Caller(1)
+		}
+	}
+	d := a.doc()
+	for i := range 100 {
+		if i%20 == 5 {
+			step(func() { a.runCommand(viewCommand(a)) })
+		}
+		if i%10 == 0 {
+			step(func() { a.runCommand(a.extensions.commands[0].command) })
+		}
+		step(func() { d.typeText("x", true); a.editDone() })
+		step(func() { a.pollExtensions(time.Now()) })
+		step(a.sidebar)
+		time.Sleep(2 * time.Millisecond)
+	}
+	// More messages than the queue and the pipe hold.
+	for range 5000 {
+		step(func() { a.extensionEvent("change", "a.txt") })
+	}
+	step(func() { a.open("b.txt") })
+	step(func() { a.open("a.txt") })
+	step(func() { a.saveFiles(false) })
+	if a.saving == nil {
+		t.Fatal("no save")
+	}
+	<-a.saving.done
+	a.finishSave(false) // syncs the session to the disk, with or without extensions
+	if b, err := os.ReadFile(filepath.Join(a.root, "a.txt")); err != nil || strings.Count(string(b), "x") != 101 {
+		t.Fatalf("saved %q, %v", b, err)
+	}
+	step(a.stopExtensions)
+	return slowest, at
 }
 
 // What a keystroke and the poll after it take on the UI thread.

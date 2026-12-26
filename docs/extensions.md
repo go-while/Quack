@@ -31,6 +31,21 @@ A page covers the editor until you close it or open a file. You can select and c
 
 A running extension can also show a label at the right of the status bar. Clicking it runs one of the extension's commands. It is hidden in a narrow window.
 
+### Logins
+
+Some extensions can use your account on a service. Quack asks for the login, not the extension, and the choice counts for one project. You can paste a token, or let Quack run a program such as `gh` if the extension names one. The approval shows the whole command.
+
+- The extension never sees the token. Quack adds it only to requests to that one server and doesn't follow redirects with it.
+- Quack checks whose token it is. If the login is missing or belongs to someone else, the request fails. It never uses another login instead, and ignores `GH_TOKEN` and other variables that end in `_TOKEN`.
+- Before an extension changes something with your login, Quack shows the account, the address and the content. Nothing is sent until you choose **Send**.
+- Git's credential helper keeps pasted tokens, apart from the ones for Git itself. The helper `store` keeps them in a plain text file. Without a helper, the login ends with the window.
+
+`git push` can use another account than the login, for example your SSH key.
+
+### Issues & Pull Requests
+
+[This extension](../extensions/issues/README.md) is in Quack's source, but not part of the program. It lists issues and pull requests from GitHub and GitLab, shows checks, checks out pull requests and creates them.
+
 **Only allow extensions you trust.** They run in a separate process and can only use what Quack offers them, but that is not a sandbox of the operating system.
 
 ## Write an extension
@@ -78,5 +93,33 @@ Quack asks for the items when the user opens the view, expands an item or refres
 | `"documents": "edit"` | Also change the document in the current tab, as one undo step |
 | `"project": "read"` | Read files of the project |
 | `"hosts": ["api.example.com"]` | Send https requests to these hosts |
+| `"git": "read"` | Read the names of branches and remotes |
+| `"git": "checkout"` | Also fetch a ref into a local branch, switch to it and show the push review |
+| `"accounts": { … }` | Use the user's login for a service |
+
+An account describes a service, so that Quack can sign in without knowing it:
+
+```json
+"accounts": {
+  "example": {
+    "title": "Example",
+    "server": "api.example.com",
+    "whoami": { "path": "/user", "name": "login" },
+    "write": true
+  }
+}
+```
+
+Leave out `server` for a service that people host themselves. Quack then asks for it. `whoami` is a request that tells whose token it is, and `name` is the field with the name. The [schema](../extensions/sdk/manifest.schema.json) describes `auth` and `tokenCommand`.
+
+```ts
+if (!await accounts.current("example")) await ctx.signIn("example")
+const res = await http.fetch("https://api.example.com/items", { account: "example", signal: ctx.signal })
+await ctx.send("https://api.example.com/items", { account: "example", summary: "Add an item", body })
+```
+
+`http.fetch` with an account can only read. `ctx.send` changes something and asks the user first. Services that use POST for reading, such as GraphQL, would ask every time.
+
+Add `"refreshOnFocus": true` to a view to ask for its items again when the window gets the focus, at most once a minute.
 
 An extension is stopped when its code runs for over a second without a break. All extensions of a window stop when they use over 256 MiB of memory together. After three crashes, an extension stays off until you reload.

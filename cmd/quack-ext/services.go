@@ -44,6 +44,7 @@ type fetchRequest struct {
 	Method  string            `json:"method"`
 	Headers map[string]string `json:"headers"`
 	Body    string            `json:"body"`
+	Account string            `json:"account"`
 }
 
 type fetchResponse struct {
@@ -62,11 +63,7 @@ var transport http.RoundTripper = &http.Transport{
 	IdleConnTimeout:     30 * time.Second,
 }
 
-func fetch(ctx context.Context, m *extbridge.Manifest, data json.RawMessage) (any, error) {
-	var q fetchRequest
-	if err := json.Unmarshal(data, &q); err != nil {
-		return nil, extbridge.Errorf(extbridge.InvalidArgument, err.Error())
-	}
+func fetch(ctx context.Context, m *extbridge.Manifest, q fetchRequest) (any, error) {
 	if _, err := allowedURL(m, q.URL); err != nil {
 		return nil, err
 	}
@@ -86,7 +83,7 @@ func fetch(ctx context.Context, m *extbridge.Manifest, data json.RawMessage) (an
 	if req.Header.Get("User-Agent") == "" {
 		req.Header.Set("User-Agent", "Quack-extension")
 	}
-	client := http.Client{Transport: transport, Timeout: 30 * time.Second, CheckRedirect: func(next *http.Request, via []*http.Request) error {
+	return send(req, func(next *http.Request, via []*http.Request) error {
 		if len(via) >= 5 {
 			return errors.New("too many redirects")
 		}
@@ -100,7 +97,11 @@ func fetch(ctx context.Context, m *extbridge.Manifest, data json.RawMessage) (an
 			}
 		}
 		return nil
-	}}
+	})
+}
+
+func send(req *http.Request, redirect func(*http.Request, []*http.Request) error) (any, error) {
+	client := http.Client{Transport: transport, Timeout: 30 * time.Second, CheckRedirect: redirect}
 	res, err := client.Do(req)
 	if err != nil {
 		var denied *extbridge.Error

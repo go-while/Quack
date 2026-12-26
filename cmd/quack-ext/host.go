@@ -181,12 +181,29 @@ func (h *host) load(x *machine, ext string, q extbridge.Run) error {
 	if err != nil {
 		return err
 	}
+	accounts := &accountStore{ext: ext, root: q.Root, manifest: m, tokens: make(map[string]signedIn)}
+	accounts.ask = func(ctx context.Context, method string, v any) (json.RawMessage, error) {
+		r, err := h.ask(ctx, ext, method, extbridge.Data(v))
+		if err != nil {
+			return nil, err
+		}
+		return r.(json.RawMessage), nil
+	}
 	h.mu.Lock()
 	x.manifest = m
 	x.backend = func(ctx context.Context, method string, data json.RawMessage) (any, error) {
 		switch {
 		case method == "http.fetch":
-			return fetch(ctx, m, data)
+			var q fetchRequest
+			if err := json.Unmarshal(data, &q); err != nil {
+				return nil, extbridge.Errorf(extbridge.InvalidArgument, err.Error())
+			}
+			if q.Account != "" {
+				return accounts.read(ctx, q)
+			}
+			return fetch(ctx, m, q)
+		case method == "http.send" || strings.HasPrefix(method, "accounts."):
+			return accounts.serve(ctx, method, data)
 		case method == "project.readFile":
 			return readProjectFile(q.Root, data)
 		case method == "ui.showPage":

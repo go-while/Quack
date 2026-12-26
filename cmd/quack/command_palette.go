@@ -257,7 +257,7 @@ func (a *app) finishCommands(run bool) {
 	a.paint = true
 	if !run && p.auth != nil {
 		p.auth.reply <- ""
-		if a.syncUI.cancel != nil {
+		if a.syncUI.cancel != nil && p.cancel == nil { // Git asked, not an extension
 			a.syncUI.cancel()
 		}
 	}

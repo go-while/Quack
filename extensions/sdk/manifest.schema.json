@@ -31,7 +31,8 @@
         "type": "object",
         "additionalProperties": false,
         "required": ["title"],
-        "properties": { "title": { "type": "string", "minLength": 1, "maxLength": 40, "description": "Shown above the list in the sidebar, and in the command palette." } }
+        "properties": { "title": { "type": "string", "minLength": 1, "maxLength": 40, "description": "Shown above the list in the sidebar, and in the command palette." },
+          "refreshOnFocus": { "type": "boolean", "description": "Ask for the items again when the window gets the focus, at most once a minute." } }
       }
     },
     "permissions": {
@@ -40,7 +41,36 @@
       "properties": {
         "documents": { "enum": ["read", "edit"], "description": "Open documents. edit includes read." },
         "project": { "const": "read", "description": "Files of the project." },
-        "hosts": { "type": "array", "items": { "type": "string", "pattern": "^[a-z0-9.-]+$" }, "description": "Exact host names for https requests." }
+        "hosts": { "type": "array", "items": { "type": "string", "pattern": "^[a-z0-9.-]+$" }, "description": "Exact host names for https requests." },
+        "git": { "enum": ["read", "checkout"], "description": "read gives the names of branches and remotes. checkout can also fetch and switch branches and show the push review." },
+        "accounts": {
+          "type": "object",
+          "maxProperties": 10,
+          "description": "Services that the user can sign in to. Quack keeps the token and adds it to requests.",
+          "propertyNames": { "pattern": "^[a-z][a-zA-Z0-9-]*$" },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["title", "whoami"],
+            "properties": {
+              "title": { "type": "string", "minLength": 1, "maxLength": 40 },
+              "server": { "type": "string", "description": "The API's host name with an optional port. Without it, the user enters one." },
+              "whoami": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["path", "name"],
+                "description": "A GET request that tells whose token it is.",
+                "properties": {
+                  "path": { "type": "string", "pattern": "^/" },
+                  "name": { "type": "string", "description": "The field of the JSON response with the account name." }
+                }
+              },
+              "auth": { "enum": ["bearer", "token", "private-token"], "description": "How to send the token: Authorization: Bearer, Authorization: token, or Private-Token. bearer by default." },
+              "tokenCommand": { "type": "array", "minItems": 1, "maxItems": 12, "items": { "type": "string" }, "description": "A program that prints a token, if the user chooses it. {account} and {server} are replaced. At most 60 bytes in all, without spaces in an argument." },
+              "write": { "type": "boolean", "description": "Allow ctx.send. The user confirms every request." }
+            }
+          }
+        }
       }
     }
   }

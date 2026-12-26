@@ -9,6 +9,7 @@ let api, state
 const fresh = () => ({
   active: undefined, documents: new Map(), files: new Map(), routes: [], requests: [], answers: [],
   notices: [], opened: [], pages: [], refreshed: [], status: null, view: undefined, storage: new Map(),
+  git: undefined, accounts: new Map(), links: [], checkouts: [], pushReviews: 0,
 })
 state = fresh()
 
@@ -27,6 +28,20 @@ const answer = (kind, title) => {
   const a = state.answers.shift()
   if (!a) throw new Error(`The command opened a ${kind} "${title}", but the test has no answer for it. Add one with editor.answer().`)
   return a.value
+}
+
+const respond = r => {
+  state.requests.push(r)
+  const route = state.routes.findLast(v => v.method === r.method && v.url === r.url)
+  if (!route) throw new Error(`The test has no response for ${r.method} ${r.url}. Add one with editor.respond().`)
+  const { status = 200, headers = {}, body = "" } = route.response
+  return { status, headers, url: r.url, body: typeof body === "string" ? body : JSON.stringify(body) }
+}
+const checkAccount = r => {
+  const login = state.accounts.get(r.account)
+  if (!login) reject("SignedOut", "Sign in first")
+  const denied = native.accountRequest(login.server, JSON.stringify(r))
+  if (denied) reject("PermissionDenied", denied)
 }
 
 const methods = {
@@ -51,13 +66,35 @@ const methods = {
   "project.readFile": ({ path }) => state.files.has(path) ? state.files.get(path) : reject("NotFound", `There is no file ${path}`),
   "project.open": ({ path, position }) => { state.opened.push(position ? { path, position } : { path }); return null },
   "http.fetch": async r => {
-    const denied = native.hostPermitted(r.url)
-    if (denied) reject("PermissionDenied", denied)
-    state.requests.push(r)
-    const route = state.routes.find(v => v.method === r.method && v.url === r.url)
-    if (!route) throw new Error(`The test has no response for ${r.method} ${r.url}. Add one with editor.respond().`)
-    const { status = 200, headers = {}, body = "" } = route.response
-    return { status, headers, url: r.url, body: typeof body === "string" ? body : JSON.stringify(body) }
+    if (r.account) {
+      if (r.method !== "GET" && r.method !== "HEAD") reject("InvalidArgument", "Use ctx.send to change something with an account")
+      checkAccount(r)
+    } else {
+      const denied = native.hostPermitted(r.url)
+      if (denied) reject("PermissionDenied", denied)
+    }
+    return respond(r)
+  },
+  "http.send": async ({ run, summary, ...r }) => {
+    checkAccount(r)
+    if (answer("confirmation", summary) !== "send") return null
+    return respond(r)
+  },
+  "accounts.current": ({ account }) => state.accounts.get(account) || null,
+  "accounts.signOut": ({ account }) => { state.accounts.delete(account); return null },
+  "accounts.signIn": ({ account, server }) => {
+    const name = answer("sign-in", account)
+    if (name === undefined) return null
+    state.accounts.set(account, { name, server: native.account(account).server || server })
+    return state.accounts.get(account)
+  },
+  "git.status": () => state.git || reject("NotFound", "This project has no Git repository"),
+  "git.checkout": ({ remote, ref, branch }) => { state.checkouts.push({ remote, ref, branch }); return null },
+  "git.reviewPush": () => { state.pushReviews++; return null },
+  "ui.openExternal": ({ url }) => {
+    if (!url.startsWith("https://")) reject("InvalidArgument", "Only https links can be opened")
+    state.links.push(url)
+    return null
   },
   "storage.get": ({ key }) => state.storage.has(key) ? state.storage.get(key) : null,
   "storage.set": ({ key, value }) => { state.storage.set(key, value); return null },
@@ -92,6 +129,11 @@ const editor = {
   respond(method, url, response) { state.routes.push({ method, url, response }) },
   answer(value) { state.answers.push({ value }) },
   async emit(name, event) { api.event(name, event); await null },
+  setGit(status) { state.git = status },
+  signIn(account, login) { state.accounts.set(account, login) },
+  get links() { return state.links },
+  get checkouts() { return state.checkouts },
+  get pushReviews() { return state.pushReviews },
   get requests() { return state.requests },
   get notices() { return state.notices },
   get opened() { return state.opened },

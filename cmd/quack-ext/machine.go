@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"runtime/metrics"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -202,6 +203,23 @@ func (m *machine) native() *goja.Object {
 		}
 		return ""
 	})
+	n.Set("accountRequest", func(server, data string) string {
+		var q fetchRequest
+		if err := json.Unmarshal([]byte(data), &q); err != nil {
+			return err.Error()
+		}
+		if _, err := accountRequest(m.manifest, q, server); err != nil {
+			return err.Error()
+		}
+		return ""
+	})
+	n.Set("account", func(id string) map[string]any {
+		v, ok := m.manifest.Permissions.Accounts[id]
+		if !ok {
+			return nil
+		}
+		return map[string]any{"server": v.Server, "write": v.Write}
+	})
 	n.Set("cancel", func(id uint64) {
 		if cancel := m.calls[id]; cancel != nil {
 			cancel()
@@ -289,6 +307,17 @@ func (m *machine) allowed(method string) error {
 		if p.Project == "" {
 			need = `"project": "read"`
 		}
+	case "git.status":
+		if p.Git == "" {
+			need = `"git": "read"`
+		}
+	case "git.checkout", "git.reviewPush":
+		if p.Git != "checkout" {
+			need = `"git": "checkout"`
+		}
+	}
+	if strings.HasPrefix(method, extbridge.HostPrefix) {
+		return extbridge.Errorf(extbridge.PermissionDenied, "An extension can't call this")
 	}
 	if need == "" {
 		return nil

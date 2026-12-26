@@ -1,0 +1,50 @@
+{
+  "$schema": "../sdk/manifest.schema.json",
+  "id": "quack.issues",
+  "name": "Issues & Pull Requests",
+  "version": "0.1.0",
+  "description": "Issues, pull requests and their checks from GitHub and GitLab.",
+  "api": 1,
+  "main": "src/main.ts",
+  "views": {
+    "pulls": { "title": "Pull Requests", "refreshOnFocus": true },
+    "issues": { "title": "Issues", "refreshOnFocus": true }
+  },
+  "commands": {
+    "checkout": { "title": "Check Out Pull Request" },
+    "create": { "title": "Create Pull Request" },
+    "choose": { "title": "Choose Repository" },
+    "signIn": { "title": "Sign In" },
+    "signOut": { "title": "Sign Out" }
+  },
+  "permissions": {
+    "hosts": ["api.github.com", "gitlab.com"],
+    "git": "checkout",
+    "accounts": {
+      "github": {
+        "title": "GitHub",
+        "server": "api.github.com",
+        "whoami": { "path": "/user", "name": "login" },
+        "tokenCommand": ["gh", "auth", "token", "--hostname", "github.com", "--user", "{account}"],
+        "write": true
+      },
+      "githubServer": {
+        "title": "GitHub Enterprise",
+        "whoami": { "path": "/api/v3/user", "name": "login" },
+        "tokenCommand": ["gh", "auth", "token", "--hostname", "{server}", "--user", "{account}"],
+        "write": true
+      },
+      "gitlab": {
+        "title": "GitLab",
+        "server": "gitlab.com",
+        "whoami": { "path": "/api/v4/user", "name": "username" },
+        "write": true
+      },
+      "gitlabServer": {
+        "title": "Self-managed GitLab",
+        "whoami": { "path": "/api/v4/user", "name": "username" },
+        "write": true
+      }
+    }
+  }
+}

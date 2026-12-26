@@ -27,6 +27,8 @@ declare module "quack" {
     | "UserMoved"
     /** The request got no response. An HTTP error status is not an error. */
     | "Network"
+    /** The user hasn't signed in to the account, or the login no longer works. Offer `ctx.signIn`. */
+    | "SignedOut"
 
   export class QuackError extends Error {
     constructor(code: ErrorCode, message: string)
@@ -105,6 +107,50 @@ declare module "quack" {
 
     /** Opens a view of this extension in the sidebar. */
     showView(id: string): Promise<void>
+
+    /** Opens an https link in the browser. */
+    openExternal(url: string): Promise<void>
+
+    /**
+     * Lets the user choose a login for this project. Quack asks for it, checks
+     * whose it is and keeps the token, which the extension never sees.
+     * @param account from `"accounts"` in permissions
+     * @param options.server suggested when quack.json names no server. The user can change it.
+     * @returns the login, or undefined if the user gave up
+     * @throws QuackError "SignedOut" if the login doesn't work
+     */
+    signIn(account: string, options?: { readonly server?: string }): Promise<Login | undefined>
+
+    /**
+     * Changes something on a server with the user's account. Quack shows the
+     * account, the address, the body and your summary, and sends it only if the
+     * user agrees. Needs `"write": true` in the account. Redirects are not followed.
+     * @returns undefined if the user declined
+     * @throws QuackError "SignedOut"
+     * @example
+     * const res = await ctx.send("https://api.example.com/items", {
+     *   account: "example", summary: "Add an item", body: JSON.stringify({ title }),
+     *   headers: { "Content-Type": "application/json" },
+     * })
+     * if (res && !res.ok) throw new Error(`The server answered ${res.status}`)
+     */
+    send(url: string, options: SendOptions): Promise<Response | undefined>
+
+    /**
+     * Fetches `ref` into the local branch `branch` and switches to it. Quack
+     * asks what to do with drafts. An existing branch only moves forward.
+     * Needs `"git": "checkout"`. Resolves once the fetch is done.
+     * @throws QuackError "Failed" if the branch has other commits or is the current one, or "Busy"
+     * @example
+     * await ctx.checkout({ remote: "origin", ref: "refs/pull/42/head", branch: "pr/42" })
+     */
+    checkout(options: { readonly remote: string; readonly ref: string; readonly branch: string }): Promise<void>
+
+    /**
+     * Shows Quack's review of what a push would send. Only the user can push.
+     * Needs `"git": "checkout"`. Resolves at once, so end the command after it.
+     */
+    reviewPush(): Promise<void>
   }
 
   export interface CommandHandler {
@@ -257,7 +303,71 @@ declare module "quack" {
     function readFile(path: string, options?: CallOptions): Promise<string>
   }
 
+  export interface Login {
+    readonly name: string
+    /** With the port, if it isn't 443. */
+    readonly server: string
+  }
+
+  /**
+   * Logins that the user chose for this project. quack.json describes each
+   * account, see `"accounts"` in its schema. Extensions never see a token.
+   */
+  export namespace accounts {
+    /** The chosen login, or null. It isn't checked before the first request. */
+    function current(account: string): Promise<Login | null>
+    /** Forgets the login in this project. */
+    function signOut(account: string): Promise<void>
+  }
+
+  export interface GitRemote {
+    readonly name: string
+    /** In lowercase. For SSH this can be an alias from the user's SSH settings. */
+    readonly server: string
+    /** Without slashes around it and without ".git", such as "owner/name". */
+    readonly path: string
+  }
+
+  export interface GitStatus {
+    /** Empty if no branch is checked out. */
+    readonly branch: string
+    /** The full commit ID, or empty before the first commit. */
+    readonly head: string
+    /** The first line of the last commit message. */
+    readonly subject: string
+    /** Where the branch was pushed to, as of the last fetch or push, or null. */
+    readonly pushed: { readonly remote: string; readonly branch: string; /** Whether nothing is left to push or pull. */ readonly upToDate: boolean } | null
+    readonly remotes: readonly GitRemote[]
+  }
+
+  export namespace git {
+    /**
+     * Needs `"git": "read"`.
+     * @throws QuackError "NotFound" if the project has no repository
+     */
+    function status(options?: CallOptions): Promise<GitStatus>
+  }
+
+  export interface SendOptions {
+    /** From `"accounts"` in permissions. */
+    readonly account: string
+    /** "POST" by default. */
+    readonly method?: "POST" | "PUT" | "PATCH" | "DELETE"
+    /** Accept, Accept-Language, Content-Type, If-None-Match, If-Modified-Since, User-Agent and names that end in -Version. */
+    readonly headers?: Readonly<Record<string, string>>
+    /** At most 1 MiB. */
+    readonly body?: string
+    /** Tells the user what this does, in one line. */
+    readonly summary: string
+  }
+
   export interface FetchOptions extends CallOptions {
+    /**
+     * Adds the user's login for this account. The URL must be on its server,
+     * the method GET or HEAD, and the headers those that `ctx.send` allows.
+     * Redirects are not followed. Use `ctx.send` to change something.
+     */
+    readonly account?: string
     /** "GET" by default. */
     readonly method?: "GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE"
     readonly headers?: Readonly<Record<string, string>>
@@ -282,8 +392,8 @@ declare module "quack" {
     /**
      * Sends an https request to a host listed in `"hosts"` in permissions, with
      * a limit of 30 seconds and a 3 MiB response. Redirects can only lead to
-     * listed hosts.
-     * @throws QuackError "PermissionDenied", "Network" or "TooLarge"
+     * listed hosts. A request with an account needs no entry in `"hosts"`.
+     * @throws QuackError "PermissionDenied", "Network", "TooLarge" or "SignedOut"
      * @example
      * const res = await http.fetch("https://api.example.com/items", { signal: ctx.signal })
      * if (!res.ok) throw new Error(`The server answered ${res.status}`)
@@ -319,7 +429,7 @@ declare module "quack" {
 
 /** Only in *.test.ts, run by `quack-ext test`. */
 declare module "quack/test" {
-  import type { Json, Position, Range, ViewItem } from "quack"
+  import type { GitStatus, Json, Login, Position, Range, ViewItem } from "quack"
 
   /** Adds a test. Each one gets a new extension and an empty fake editor. */
   export function test(name: string, run: () => void | Promise<void>): void
@@ -357,13 +467,22 @@ declare module "quack/test" {
     text(path: string): string
     /** Adds a file for `project.readFile`. */
     setFile(path: string, text: string): void
-    /** Sets the response to a request. A request without one fails the test. */
+    /** Sets the response to a request, in place of an earlier one. A request without one fails the test. */
     respond(method: string, url: string, response: FakeResponse): void
-    /** Answers the next `pick` with the label of an item, or the next `prompt` with a text. Undefined closes it. */
+    /** Answers the next `pick` with the label of an item, or the next `prompt` with a text. The answer to `signIn` is the account name, and to `send` it is "send". Undefined closes any of them. */
     answer(value: string | undefined): void
     /** Sends an event to the listeners. */
     emit(name: "change" | "save" | "activate", event: { readonly path: string }): Promise<void>
-    readonly requests: readonly { readonly url: string; readonly method: string; readonly headers: Readonly<Record<string, string>>; readonly body: string }[]
+    /** Sets what `git.status` returns. */
+    setGit(status: GitStatus): void
+    /** Signs in without asking. */
+    signIn(account: string, login: Login): void
+    /** What `ctx.openExternal` opened. */
+    readonly links: readonly string[]
+    readonly checkouts: readonly { readonly remote: string; readonly ref: string; readonly branch: string }[]
+    /** How often `ctx.reviewPush` was called. */
+    readonly pushReviews: number
+    readonly requests: readonly { readonly account: string; readonly url: string; readonly method: string; readonly headers: Readonly<Record<string, string>>; readonly body: string }[]
     readonly notices: readonly { readonly text: string; readonly level: "info" | "warning" }[]
     readonly opened: readonly { readonly path: string; readonly position?: Position }[]
     readonly pages: readonly { readonly title: string; readonly markdown: string }[]
