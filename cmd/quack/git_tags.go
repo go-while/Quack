@@ -149,8 +149,7 @@ func (a *app) pushTag(s syncSnapshot, remote, name string) {
 	label := "Push tag " + name + " to " + remote
 	a.syncConfirm(a.refAction(s, iconArrowUp, "Push tag %s to %s", nil, "refs/tags/"+name, plain(remote)), func() {
 		prompts, progress := make(chan authPrompt, 1), make(chan string, 1)
-		a.syncUI.prompts, a.syncUI.progress = prompts, progress
-		a.syncChange(s, label, false, func(ctx context.Context) error {
+		a.syncTransfer(s, label, prompts, progress, func(ctx context.Context) error {
 			id, err := tagObject(ctx, s, name)
 			if err != nil {
 				return err

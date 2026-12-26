@@ -205,6 +205,12 @@ func (a *app) savePreferences(old preferences) error {
 	// Without a file there is nothing to keep.
 	if err == nil {
 		if saved, err := loadPreferences(); err != nil {
+			var syntax *json.SyntaxError
+			var shape *json.UnmarshalTypeError
+			if !errors.As(err, &syntax) && !errors.As(err, &shape) {
+				a.unsaved = &old
+				return err
+			}
 			// Keep a hand edit with a typo, so it can be repaired.
 			if err = os.Rename(path, path+".bad"); err != nil {
 				a.unsaved = &old

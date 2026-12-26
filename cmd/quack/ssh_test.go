@@ -445,6 +445,19 @@ func TestSSHEndlessSearch(t *testing.T) {
 	}
 }
 
+func TestSSHSearchRegexpError(t *testing.T) {
+	_, raw := sshFixture(t)
+	r := sshOpen(t, raw).remote
+	// Go accepts duplicate group names, but Python rejects them.
+	opts := matchOptions{Regexp: true}
+	p, err := compilePattern(`(?P<dup>a)(?P<dup>b)`, opts)
+	must(t, err)
+	v, err := r.call(sshRequest{Op: "search", Query: p.python(), Options: &opts}, nil, nil)
+	if err == nil || v.Error == "" {
+		t.Fatal("expected a search error in the helper reply", v, err)
+	}
+}
+
 // The longest path the server can open still fits when JSON escapes it.
 func TestSSHSearchLongPath(t *testing.T) {
 	root, raw := sshFixture(t)

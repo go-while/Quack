@@ -3,6 +3,7 @@ import base64
 import errno
 import json
 import os
+import re
 import select
 import stat
 import sys
@@ -239,12 +240,10 @@ def search(q):
     whole, fold = opts.get("WholeWord"), opts.get("IgnoreCase")
     regex = opts.get("Regexp")
     if regex:
-        import re
         # Go's word classes and boundaries are ASCII, too.
         flags = 0 if any(ord(c) > 127 for c in query) else re.A
         pattern = re.compile("(?:%s)%s" % (query, r"(?=$|[^\w]|[^\x00-\x7f])" if whole else ""), flags)
     elif whole or fold:
-        import re
         pattern = re.compile(re.escape(query), re.I if fold else 0)
 
     def word(c):
@@ -447,5 +446,5 @@ for line in src:
         request = json.loads(line)
         os.chdir(request["Root"])
         handle(request)
-    except (OSError, ValueError) as error:
+    except (OSError, ValueError, re.error) as error:
         send(Error=str(error), Missing=isinstance(error, FileNotFoundError))

@@ -107,9 +107,8 @@ func (r pushReceipt) verify(ctx context.Context, s syncSnapshot, prompts chan au
 
 func (a *app) checkPush(s syncSnapshot, r pushReceipt) {
 	prompts := make(chan authPrompt, 1)
-	a.syncUI.prompts = prompts
 	var status string
-	a.syncChange(s, "Checking "+r.Remote+"/"+r.Branch, false, func(ctx context.Context) error {
+	a.syncTransfer(s, "Checking "+r.Remote+"/"+r.Branch, prompts, nil, func(ctx context.Context) error {
 		var e error
 		status, e = r.verify(ctx, s, prompts)
 		return e

@@ -457,18 +457,18 @@ func withRepo(ctx context.Context, s syncSnapshot, project string, work func() e
 
 // Capture the snapshot and project on the UI thread, then validate them
 // again under the repository lock before running any mutation.
-func (a *app) syncChange(s syncSnapshot, label string, files bool, work func(context.Context) error, finish func(error)) {
+func (a *app) syncChange(s syncSnapshot, label string, files bool, work func(context.Context) error, finish func(error)) bool {
 	u := &a.syncUI
 	if u.busy != nil || u.peer != nil || a.gitJob != nil || a.saving != nil || a.moving != nil || a.copying != nil || a.trashing() {
 		a.message("Wait for the current operation to finish")
-		return
+		return false
 	}
 	project := ""
 	if files {
 		project = a.root
 	}
 	u.writing = files
-	a.syncTask(label, func(ctx context.Context) (func(), error) {
+	return a.syncTask(label, func(ctx context.Context) (func(), error) {
 		ctx = context.WithValue(ctx, gitJobKey{}, true)
 		err := withRepo(ctx, s, project, func() error {
 			now, e := syncRead(ctx, s.Root, s)

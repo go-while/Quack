@@ -207,6 +207,19 @@ func TestSelectEnclosingBrackets(t *testing.T) {
 	}
 }
 
+func TestNextOccurrenceSelectionLimit(t *testing.T) {
+	a := previewApp(t)
+	a.open("a.go")
+	d := a.doc()
+	d.root = tiny(strings.Repeat("x", 1<<20+1))
+	d.set(cursor{0, d.root.len()})
+	defer a.cancelScan()
+	press(a, "D", ctrl)
+	if a.scanning != nil || a.notice != "Select a shorter match" {
+		t.Fatal("did not reject the oversized selection", a.notice)
+	}
+}
+
 func TestNextOccurrencePassesSelected(t *testing.T) {
 	a := previewApp(t)
 	a.open("a.go")

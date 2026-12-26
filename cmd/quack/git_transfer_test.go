@@ -55,6 +55,26 @@ func TestSyncFetch(t *testing.T) {
 	}
 
 }
+func TestSyncBusyTransferKeepsChannels(t *testing.T) {
+	a := previewApp(t)
+	a.palette = &themes[0]
+	s := syncSnapshot{Branch: "main", Head: "1234567"}
+	prompts, progress := make(chan authPrompt, 1), make(chan string, 1)
+	u := &a.syncUI
+	u.busy, u.prompts, u.progress = make(chan func(), 1), prompts, progress
+	a.fetchSync(s, []string{"origin"}, false, nil)
+	a.fetchSync(s, []string{"origin"}, true, nil)
+	a.checkPush(s, pushReceipt{Remote: "origin", Branch: "main"})
+	a.pushTag(s, "origin", "v1")
+	a.picker.choose(1) // Confirm
+	a.showPush(pushReview{snapshot: s, target: syncTarget{Remote: "origin", Branch: "main"}})
+	a.picker.choose(1) // Publish
+	a.picker.choose(1) // Confirm
+	if u.prompts != prompts || u.progress != progress {
+		t.Fatal("a refused transfer detached the active transfer's prompts or progress")
+	}
+}
+
 func TestSyncTransferProgress(t *testing.T) {
 	progress := make(chan string, 1)
 	log := transferLog{remote: "origin", progress: progress}
