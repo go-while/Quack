@@ -209,7 +209,7 @@ func (a *app) selectOccurrence(skip bool) {
 		}
 		return
 	}
-	if skip && c.hi()-c.lo() > 1<<20 {
+	if c.hi()-c.lo() > 1<<20 {
 		a.message("Select a shorter match")
 		return
 	}
