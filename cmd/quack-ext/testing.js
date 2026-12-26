@@ -8,7 +8,7 @@ let api, state
 
 const fresh = () => ({
   active: undefined, documents: new Map(), files: new Map(), routes: [], requests: [], answers: [],
-  notices: [], opened: [], storage: new Map(),
+  notices: [], opened: [], pages: [], refreshed: [], status: null, view: undefined, storage: new Map(),
 })
 state = fresh()
 
@@ -63,6 +63,14 @@ const methods = {
   "storage.set": ({ key, value }) => { state.storage.set(key, value); return null },
   "storage.remove": ({ key }) => { state.storage.delete(key); return null },
   "ui.notify": n => { state.notices.push(n); return null },
+  "ui.setStatus": s => { state.status = s.text === "" ? null : s.command ? { text: s.text, command: s.command } : { text: s.text }; return null },
+  "ui.showPage": ({ title, markdown }) => {
+    if (markdown.length > 256 << 10) reject("TooLarge", "A page can have at most 256 KiB")
+    state.pages.push({ title, markdown })
+    return null
+  },
+  "ui.showView": ({ view }) => { state.view = view; return null },
+  "views.refresh": ({ view }) => { state.refreshed.push(view); return null },
   "ui.pick": ({ title, items }) => {
     const label = answer("picker", title)
     if (label === undefined) return null
@@ -87,6 +95,10 @@ const editor = {
   get requests() { return state.requests },
   get notices() { return state.notices },
   get opened() { return state.opened },
+  get pages() { return state.pages },
+  get refreshed() { return state.refreshed },
+  get status() { return state.status },
+  get view() { return state.view },
 }
 
 const show = v => { const s = JSON.stringify(v); return s === undefined ? String(v) : s }
@@ -109,6 +121,7 @@ const assert = {
 }
 
 let runs = 0
+const start = (method, q) => api.run(--runs, method, JSON.stringify(q))
 return {
   native: Object.assign({}, native, {
     async call(id, method, data) {
@@ -123,7 +136,10 @@ return {
   module: {
     editor, assert,
     test(name, run) { tests.push({ name, run }) },
-    run: command => api.run(--runs, command),
+    run: async command => { await start("run", { command }) },
+    items: async (view, parent) => JSON.parse(await start("items", { view, item: parent })),
+    openItem: async (view, item) => { await start("open", { view, item }) },
+    runAction: async (view, item, action) => { await start("action", { view, item, action }) },
   },
   connect(v) { api = v },
   names: () => tests.map(t => t.name).join("\n"),

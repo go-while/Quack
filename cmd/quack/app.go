@@ -358,6 +358,7 @@ func (a *app) activate(i int) {
 }
 
 func (a *app) showTab(i int) {
+	a.closePage()
 	a.leaveMerge()
 	var kept *keptDiff
 	stashed := "" // the last tab on screen, if it came from a commit

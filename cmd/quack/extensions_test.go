@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -39,6 +40,14 @@ func fakeExtensionHost(mode string) {
 	case "garbage":
 		fmt.Println("this is not a message")
 		time.Sleep(20 * time.Second)
+	case "views": // refreshes and pages without an end, and never the rows asked for
+		go io.Copy(io.Discard, os.Stdin)
+		page := extbridge.Page{Run: 1, Title: "Page", Text: strings.Repeat(strings.Repeat("word ", 30)+"\n", 1500)}
+		for i := uint64(1); ; i++ {
+			for method, data := range map[string]any{"ui.showPage": page, "views.refresh": extbridge.Run{View: "list"}, "ui.setStatus": extbridge.Status{Text: fmt.Sprint(i)}} {
+				write(extbridge.Message{ID: i, Kind: extbridge.Call, Extension: "test.ext", Method: method, Data: extbridge.Data(data)})
+			}
+		}
 	case "flood":
 		go io.Copy(io.Discard, os.Stdin)
 		for i := uint64(1); ; i++ {
@@ -50,14 +59,16 @@ func fakeExtensionHost(mode string) {
 const testExtension = `{"id":"test.ext","name":"Test","version":"1.0.0","api":1,"main":"src/main.ts",
 	"commands":{"go":{"title":"Go"}},"permissions":{"documents":"edit"}}`
 
-func extensionApp(t testing.TB) *app {
+func extensionApp(t testing.TB) *app { return manifestApp(t, testExtension) }
+
+func manifestApp(t testing.TB, manifest string) *app {
 	t.Helper()
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	dir, err := configFile("extensions/test")
 	must(t, err)
 	must(t, os.MkdirAll(dir, 0o755))
-	must(t, os.WriteFile(filepath.Join(dir, "quack.json"), []byte(testExtension), 0o600))
+	must(t, os.WriteFile(filepath.Join(dir, "quack.json"), []byte(manifest), 0o600))
 	root := t.TempDir()
 	must(t, os.WriteFile(filepath.Join(root, "a.txt"), []byte("one\ntwo 🦆 x\n"), 0o600))
 	must(t, os.WriteFile(filepath.Join(root, "b.txt"), []byte("other\n"), 0o600))
@@ -74,7 +85,7 @@ func extensionApp(t testing.TB) *app {
 	}
 	a.scanExtensions()
 	waitExtensions(t, a, "the scan", func() bool { return a.extensions.scanning == nil })
-	if len(a.extensions.commands) != 1 {
+	if len(a.extensions.commands) == 0 {
 		t.Fatal("no command", a.notice)
 	}
 	return a
@@ -99,7 +110,7 @@ func (a *app) allowTestExtension() {
 func TestExtensionNeverBlocks(t *testing.T) {
 	real := extensionHost
 	defer func() { extensionHost = real }()
-	for _, mode := range []string{"missing", "stuck start", "deaf", "silent", "spin", "crash", "garbage", "flood"} {
+	for _, mode := range []string{"missing", "stuck start", "deaf", "silent", "spin", "crash", "garbage", "flood", "views"} {
 		t.Run(mode, func(t *testing.T) {
 			extensionHost = func(ctx context.Context) (*exec.Cmd, error) {
 				switch mode {
@@ -113,21 +124,30 @@ func TestExtensionNeverBlocks(t *testing.T) {
 				cmd.Env = append(os.Environ(), "QUACK_FAKE_EXT="+mode)
 				return cmd, nil
 			}
-			a := extensionApp(t)
+			a := manifestApp(t, viewExtension)
+			prepareStatusPainter(a)
+			a.files, a.italic, a.code = a.small, a.small, a.small
 			a.allowTestExtension()
-			slowest := time.Duration(0)
+			slowest, at := time.Duration(0), 0
 			step := func(f func()) {
 				start := time.Now()
 				f()
-				slowest = max(slowest, time.Since(start))
+				if d := time.Since(start); d > slowest {
+					slowest = d
+					_, _, at, _ = runtime.Caller(1)
+				}
 			}
 			d := a.doc()
 			for i := range 100 {
+				if i%20 == 5 {
+					step(func() { a.runCommand(viewCommand(a)) })
+				}
 				if i%10 == 0 {
 					step(func() { a.runCommand(a.extensions.commands[0].command) })
 				}
 				step(func() { d.typeText("x", true); a.editDone() })
 				step(func() { a.pollExtensions(time.Now()) })
+				step(a.sidebar)
 				time.Sleep(2 * time.Millisecond)
 			}
 			// More messages than the queue holds.
@@ -141,15 +161,16 @@ func TestExtensionNeverBlocks(t *testing.T) {
 				t.Fatal("no save")
 			}
 			<-a.saving.done
-			step(func() { a.finishSave(false) })
+			a.finishSave(false) // syncs the session to the disk, with or without extensions
 			if b, err := os.ReadFile(filepath.Join(a.root, "a.txt")); err != nil || strings.Count(string(b), "x") != 101 {
 				t.Fatalf("saved %q, %v", b, err)
 			}
 			step(a.stopExtensions)
+			t.Log("slowest", slowest, "on line", at)
 			// Far below the seconds that waiting for any of these hosts takes,
 			// with room for a busy test machine.
 			if slowest > 150*time.Millisecond {
-				t.Fatal("the window waited", slowest)
+				t.Fatal("the window waited", slowest, "on line", at)
 			}
 		})
 	}
@@ -157,7 +178,7 @@ func TestExtensionNeverBlocks(t *testing.T) {
 
 // What a keystroke and the poll after it take on the UI thread.
 func BenchmarkExtensionTyping(b *testing.B) {
-	for _, mode := range []string{"none", "flood"} {
+	for _, mode := range []string{"none", "flood", "views"} {
 		b.Run(mode, func(b *testing.B) {
 			a := extensionApp(b)
 			if mode != "none" {
@@ -170,8 +191,11 @@ func BenchmarkExtensionTyping(b *testing.B) {
 				defer func() { extensionHost = real }()
 				a.allowTestExtension()
 				a.runCommand(a.extensions.commands[0].command)
-				waitExtensions(b, a, "the flood", func() bool { return a.extensions.notice != "" || a.notice == strings.Repeat("x", 100) })
+				waitExtensions(b, a, "the flood", func() bool {
+					return a.extensions.notice != "" || a.notice == strings.Repeat("x", 100) || len(a.extensions.status) > 0
+				})
 			}
+			a.closePage()
 			d := a.doc()
 			var times []time.Duration
 			for b.Loop() {
@@ -266,7 +290,8 @@ func TestExtensionCrashesDisableIt(t *testing.T) {
 func connectExtension(a *app) *extensionClient {
 	c := newExtensionClient()
 	a.extensions.client = c
-	a.extensions.runs = map[uint64]*extensionRun{1: {command: a.extensions.commands[0], origin: a.extensionOrigin()}}
+	a.extensions.runs = map[uint64]*extensionRun{1: {ext: a.extensions.installed[0], name: "Test: Go", origin: a.extensionOrigin()}}
+	a.extensions.loads = make(map[uint64]viewLoad)
 	return c
 }
 

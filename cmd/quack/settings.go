@@ -50,7 +50,8 @@ const (
 	firstPreset    setting = 70
 	shortcutFilter setting = 99
 	firstFont      setting = 100
-	firstShortcut  setting = 1 << 20 // beyond any number of fonts
+	firstExtension setting = 1 << 19 // beyond any number of fonts
+	firstShortcut  setting = 1 << 20
 )
 
 type settingControl struct {
@@ -157,6 +158,10 @@ func (a *app) changeSetting(id setting) {
 	s.open = false
 	if id >= firstShortcut {
 		a.changeShortcut(id)
+		return
+	}
+	if id >= firstExtension {
+		a.changeExtensionSetting(id)
 		return
 	}
 	switch {

@@ -160,6 +160,10 @@ func (a *app) startActionBox(i int) box {
 func (a *app) codeView() {
 	a.refreshSymbolLink()
 	a.blame.hits = a.blame.hits[:0]
+	if p := a.page(); p != nil {
+		a.drawPage(p)
+		return
+	}
 	if o := a.overview(); o != nil {
 		a.drawOverview(o)
 		return

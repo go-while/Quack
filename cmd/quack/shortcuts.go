@@ -96,17 +96,21 @@ var nativeCommands, commandIndex = func() (map[string]int, map[command]int) {
 // The shortcuts in effect. Changes made in Settings come first, then the
 // preset, then Quack's own. A lower layer never takes a key from a higher one.
 type keymap struct {
-	preset  string
-	custom  map[string]string // by command name, empty for no shortcut
-	bound   [][]string        // by command
-	keys    map[string]int
-	starts  map[string]bool // first strokes of longer shortcuts
-	changed map[string]bool // the keys and first strokes set in Settings
+	preset   string
+	commands []command         // shortcutCommands and those of extensions
+	saved    map[string]string // from shortcuts.json, also for unknown commands
+	custom   map[string]string // by command name, empty for no shortcut
+	bound    [][]string        // by command
+	keys     map[string]int
+	starts   map[string]bool // first strokes of longer shortcuts
+	changed  map[string]bool // the keys and first strokes set in Settings
 }
 
-func newKeymap(preset string, custom map[string]string) *keymap {
+func newKeymap(preset string, saved map[string]string, extra ...command) *keymap {
+	list := slices.Concat(shortcutCommands, extra)
+	custom := knownShortcuts(saved, list)
 	m := &keymap{
-		preset: preset, custom: custom, bound: make([][]string, len(shortcutCommands)),
+		preset: preset, commands: list, saved: saved, custom: custom, bound: make([][]string, len(list)),
 		keys: make(map[string]int), starts: make(map[string]bool), changed: make(map[string]bool),
 	}
 	add := func(i int, s string) bool {
@@ -122,21 +126,21 @@ func newKeymap(preset string, custom map[string]string) *keymap {
 		m.bound[i] = append(m.bound[i], s)
 		return true
 	}
-	for i, c := range shortcutCommands {
+	for i, c := range list {
 		if s, ok := custom[c.name]; ok && s != "" && add(i, s) {
 			first, _, _ := strings.Cut(s, " ")
 			m.changed[s], m.changed[first] = true, true
 		}
 	}
 	p := presetShortcuts[preset]
-	for i, c := range shortcutCommands {
+	for i, c := range list {
 		if _, ok := custom[c.name]; !ok {
 			for _, s := range p[c.name] {
 				add(i, s)
 			}
 		}
 	}
-	for i, c := range shortcutCommands {
+	for i, c := range list {
 		_, ok := custom[c.name]
 		if _, set := p[c.name]; !ok && !set {
 			for _, s := range nativeShortcuts(c) {
@@ -149,11 +153,22 @@ func newKeymap(preset string, custom map[string]string) *keymap {
 
 func (a *app) keymap() *keymap {
 	if m := a.shortcuts; m == nil {
-		a.shortcuts = newKeymap(a.prefs.Shortcuts, nil)
+		a.shortcuts = a.newKeymap(nil)
 	} else if m.preset != a.prefs.Shortcuts {
-		a.shortcuts = newKeymap(a.prefs.Shortcuts, m.custom)
+		a.shortcuts = a.newKeymap(m.saved)
 	}
 	return a.shortcuts
+}
+
+func (a *app) newKeymap(saved map[string]string) *keymap {
+	var extra []command
+	for _, c := range a.extensions.commands {
+		if a.remote != nil {
+			break
+		}
+		extra = append(extra, c.command)
+	}
+	return newKeymap(a.prefs.Shortcuts, saved, extra...)
 }
 
 func (e event) stroke() string {
@@ -263,7 +278,8 @@ func modeClaims(mode, stroke string) bool {
 
 // The shortcuts of a command that work in this keyboard mode.
 func (a *app) shortcutsFor(i int) []string {
-	m, c, mode := a.keymap(), shortcutCommands[i], a.prefs.KeyboardMode
+	m, mode := a.keymap(), a.prefs.KeyboardMode
+	c := m.commands[i]
 	if _, ok := m.custom[c.name]; ok {
 		return m.bound[i]
 	}
@@ -285,6 +301,10 @@ func (a *app) shortcutsFor(i int) []string {
 func (a *app) commandShortcut(c command) string {
 	c.name = ""
 	i, ok := commandIndex[c]
+	if c.id >= extensionCommands {
+		i = len(shortcutCommands) + int(c.id-extensionCommands)
+		ok = i < len(a.keymap().commands)
+	}
 	if !ok {
 		return a.shortcutLabel(c.shortcut())
 	}
@@ -341,7 +361,7 @@ func (a *app) shortcutApplies(c command) bool {
 		return false
 	}
 	code := a.focus == "code"
-	if !code && a.focus != "search" && !a.sidebarFocused() {
+	if !code && a.focus != "search" && a.focus != extensionFocus && !a.sidebarFocused() {
 		return false
 	}
 	switch c.id {
@@ -401,7 +421,7 @@ func (a *app) resolveKey(e *event, mine bool) (keyMatch, command) {
 			a.message(first + " " + stroke + " is not a shortcut")
 			return keyTaken, c
 		}
-		c = shortcutCommands[i]
+		c = m.commands[i]
 		if !a.shortcutApplies(c) {
 			a.message(c.name + " isn't available here")
 			return keyTaken, c
@@ -420,7 +440,7 @@ func (a *app) resolveKey(e *event, mine bool) (keyMatch, command) {
 		}
 		i, ok := m.keys[stroke]
 		if ok {
-			c = shortcutCommands[i]
+			c = m.commands[i]
 		}
 		native, usual := nativeCommands[stroke]
 		if !ok || !a.shortcutApplies(c) {
@@ -454,13 +474,13 @@ func (a *app) loadShortcuts() error {
 	if err := readConfig(shortcutsFile, &saved); err != nil {
 		return err
 	}
-	a.shortcuts = newKeymap(a.prefs.Shortcuts, knownShortcuts(saved))
+	a.shortcuts = a.newKeymap(saved)
 	return nil
 }
 
-func knownShortcuts(saved map[string]string) map[string]string {
+func knownShortcuts(saved map[string]string, list []command) map[string]string {
 	custom := make(map[string]string)
-	for _, c := range shortcutCommands {
+	for _, c := range list {
 		if s, ok := saved[c.name]; ok {
 			if s, ok = parseShortcut(s); ok {
 				custom[c.name] = s
@@ -503,7 +523,7 @@ func (a *app) saveShortcuts(change func(map[string]string)) error {
 		return enc.Encode(saved)
 	}, nil)
 	if err == nil {
-		a.shortcuts = newKeymap(a.prefs.Shortcuts, knownShortcuts(saved))
+		a.shortcuts = a.newKeymap(saved)
 	}
 	return err
 }
@@ -524,18 +544,19 @@ func (m *keymap) conflicts(i int, s string) []int {
 
 func (a *app) setShortcut(i int, s string) error {
 	return a.saveShortcuts(func(saved map[string]string) {
-		m := newKeymap(a.prefs.Shortcuts, knownShortcuts(saved)) // another window may have saved
+		m := a.newKeymap(saved) // another window may have saved
 		if s != "" {
 			for _, j := range m.conflicts(i, s) {
-				if name := shortcutCommands[j].name; m.custom[name] != "" {
+				if name := m.commands[j].name; m.custom[name] != "" {
 					saved[name] = ""
 				}
 			}
 		}
-		saved[shortcutCommands[i].name] = s
+		saved[m.commands[i].name] = s
 	})
 }
 
 func (a *app) resetShortcut(i int) error {
-	return a.saveShortcuts(func(saved map[string]string) { delete(saved, shortcutCommands[i].name) })
+	name := a.keymap().commands[i].name
+	return a.saveShortcuts(func(saved map[string]string) { delete(saved, name) })
 }

@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+
+	"github.com/QuackEditor/Quack/internal/lspbridge"
 )
 
 const (
@@ -68,11 +70,53 @@ func AsError(err error) *Error {
 	return &Error{Failed, err.Error()}
 }
 
-// Run asks the host to load an extension if needed and run a command.
+// Methods of calls to the host. Each loads the extension if needed.
+const (
+	RunCommand = "run"
+	ListItems  = "items" // the reply holds a list of Item
+	OpenItem   = "open"
+	RunAction  = "action"
+)
+
 type Run struct {
 	Dir     string `json:"dir"`
 	Root    string `json:"root"`
-	Command string `json:"command"`
+	Command string `json:"command,omitempty"`
+	View    string `json:"view,omitempty"`
+	Item    string `json:"item,omitempty"` // or the parent of the items to list
+	Action  string `json:"action,omitempty"`
+}
+
+// Item is a row of a view.
+type Item struct {
+	ID         string       `json:"id"`
+	Label      string       `json:"label"`
+	Note       string       `json:"note,omitempty"`
+	Icon       string       `json:"icon,omitempty"`
+	Color      string       `json:"color,omitempty"`
+	Expandable bool         `json:"expandable,omitempty"`
+	Menu       []ItemAction `json:"menu,omitempty"`
+}
+
+type ItemAction struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
+}
+
+const MaxPage = 256 << 10 // of Markdown
+
+// Page is Markdown that the host has turned into text with styles.
+type Page struct {
+	Run   uint64               `json:"run"`
+	Title string               `json:"title"`
+	Text  string               `json:"text"`
+	Runs  []lspbridge.HoverRun `json:"runs,omitempty"`
+}
+
+// Status is a label in the status bar. An empty text removes it.
+type Status struct {
+	Text    string `json:"text"`
+	Command string `json:"command,omitempty"`
 }
 
 // Position is a zero-based line and a UTF-16 column in it.

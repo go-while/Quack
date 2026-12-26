@@ -496,7 +496,7 @@ func (a *app) regularKey(e event) {
 		a.settingsKey(e)
 		return
 	}
-	if a.modalKey(e) || a.rebaseKey(e) || a.historyFieldKey(e) || a.commitKey(e) || a.reviewKey(e) || a.overviewKey(e) || a.commandKey(e) {
+	if a.modalKey(e) || a.rebaseKey(e) || a.viewKey(e) || a.pageKey(e) || a.historyFieldKey(e) || a.commitKey(e) || a.reviewKey(e) || a.overviewKey(e) || a.commandKey(e) {
 		return
 	}
 	a.shortcutAction(e)
@@ -522,7 +522,11 @@ func (a *app) shortcutAction(e event) {
 			}
 			// Loading, empty and non-text previews also own the editor.
 			if !e.shift && (d != nil && d.readOnly || d == nil && (a.gitPreviewOpen() || a.showingKept())) {
-				a.message("Read-only revision")
+				if a.page() != nil {
+					a.message("Read-only page")
+				} else {
+					a.message("Read-only revision")
+				}
 				return
 			}
 			a.saveFiles(e.shift)

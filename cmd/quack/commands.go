@@ -145,6 +145,7 @@ const (
 	mergeResolve
 	mergeUndo
 	loadExtension
+	manageExtensions
 	reloadExtensions
 	cancelExtensions
 )
@@ -375,7 +376,7 @@ func (a *app) commandKey(e event) bool {
 			continue
 		}
 		b := c.event()
-		if a.focus == "search" || a.sidebarFocused() {
+		if a.focus == "search" || a.focus == extensionFocus || a.sidebarFocused() {
 			if !a.sidebarCommand(c.id) {
 				continue
 			}

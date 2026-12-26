@@ -240,7 +240,9 @@ func (a *app) rebaseShown() bool {
 }
 
 // Whether something else is on screen in place of the tree or a commit.
-func (a *app) sidebarCovered() bool { return a.sidebarResults() != nil || a.rebaseShown() }
+func (a *app) sidebarCovered() bool {
+	return a.sidebarResults() != nil || a.rebaseShown() || a.viewShown()
+}
 
 func (a *app) openRebase(s syncSnapshot, name string, read func(context.Context) (base, onto string, err error), ready func()) {
 	if e := a.rebase; e != nil && e.changed() < len(e.rows) {

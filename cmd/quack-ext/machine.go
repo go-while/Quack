@@ -58,7 +58,7 @@ type machine struct {
 	testing *goja.Object // what testing.js returns, in a test
 	calls   map[uint64]context.CancelFunc
 	timers  map[uint64]*time.Timer
-	runs    map[uint64]func(error)
+	runs    map[uint64]func(json.RawMessage, error)
 	next    uint64
 	broken  error
 }
@@ -68,7 +68,7 @@ func newMachine(m *extbridge.Manifest, project string, b backend, log func(level
 	return &machine{
 		manifest: m, project: project, backend: b, log: log, ctx: ctx, stop: stop,
 		jobs: make(chan func(), 256), vm: goja.New(),
-		calls: make(map[uint64]context.CancelFunc), timers: make(map[uint64]*time.Timer), runs: make(map[uint64]func(error)),
+		calls: make(map[uint64]context.CancelFunc), timers: make(map[uint64]*time.Timer), runs: make(map[uint64]func(json.RawMessage, error)),
 	}
 }
 
@@ -83,7 +83,7 @@ func (m *machine) loop() {
 		}
 		for id, done := range m.runs {
 			delete(m.runs, id)
-			done(err)
+			done(nil, err)
 		}
 	}()
 	for {
@@ -189,6 +189,7 @@ func (m *machine) native() *goja.Object {
 	n.Set("next", func() uint64 { m.next++; return m.next })
 	n.Set("log", func(level, text string) { m.log(level, text) })
 	n.Set("declared", func(id string) bool { _, ok := m.manifest.Commands[id]; return ok })
+	n.Set("declaredView", func(id string) bool { _, ok := m.manifest.Views[id]; return ok })
 	n.Set("permitted", func(method string) string {
 		if err := m.allowed(method); err != nil {
 			return err.Error()
@@ -421,13 +422,19 @@ func (m *machine) text(v goja.Value) string {
 }
 
 // Call done with the result of a promise, on the loop.
-func (m *machine) settle(v goja.Value, done func(error)) {
+func (m *machine) settle(v goja.Value, done func(json.RawMessage, error)) {
 	then, ok := goja.AssertFunction(v.ToObject(m.vm).Get("then"))
 	if !ok {
-		done(nil)
+		done(nil, nil)
 		return
 	}
-	then(v, m.vm.ToValue(func() { done(nil) }), m.vm.ToValue(func(e goja.Value) {
+	then(v, m.vm.ToValue(func(v goja.Value) {
+		if s, ok := v.Export().(string); ok && s != "" {
+			done(json.RawMessage(s), nil)
+			return
+		}
+		done(nil, nil)
+	}), m.vm.ToValue(func(e goja.Value) {
 		code := extbridge.Failed
 		text := m.text(e)
 		if o, ok := e.(*goja.Object); ok {
@@ -435,28 +442,29 @@ func (m *machine) settle(v goja.Value, done func(error)) {
 				code, text = c.String(), o.Get("message").String()
 			}
 		}
-		done(extbridge.Errorf(code, text))
+		done(nil, extbridge.Errorf(code, text))
 	}))
 }
 
-// Run a command. done is called once, also when the extension breaks.
-func (m *machine) run(id uint64, command string, done func(error)) {
+// Run a command or a handler of a view. done is called once, also when the
+// extension breaks.
+func (m *machine) run(id uint64, method string, q extbridge.Run, done func(json.RawMessage, error)) {
 	m.runs[id] = done
-	finish := func(err error) {
+	finish := func(data json.RawMessage, err error) {
 		if m.runs[id] != nil {
 			delete(m.runs, id)
-			done(err)
+			done(data, err)
 		}
 	}
 	err := m.guard(func() error {
-		v, err := m.function(m.api, "run")(id, command)
+		v, err := m.function(m.api, "run")(id, method, string(extbridge.Data(q)))
 		if err == nil {
 			m.settle(v, finish)
 		}
 		return err
 	})
 	if err != nil {
-		finish(err)
+		finish(nil, err)
 	}
 }
 
@@ -479,15 +487,21 @@ func (m *machine) event(name string, data json.RawMessage) {
 	})
 }
 
-// Commands that quack.json declares but activate doesn't register.
-func (m *machine) missing() (list []string) {
+// Commands or views that quack.json declares but activate doesn't register.
+func (m *machine) missing(kind string) (list []string) {
 	var ids []string
-	for id := range m.manifest.Commands {
-		ids = append(ids, id)
+	if kind == "command" {
+		for id := range m.manifest.Commands {
+			ids = append(ids, id)
+		}
+	} else {
+		for id := range m.manifest.Views {
+			ids = append(ids, id)
+		}
 	}
 	slices.Sort(ids)
 	for _, id := range ids {
-		v, err := m.function(m.api, "missing")(m.vm.NewArray(id))
+		v, err := m.function(m.api, "missing")(kind, m.vm.NewArray(id))
 		if err == nil && v.ToObject(m.vm).Get("length").ToInteger() > 0 {
 			list = append(list, id)
 		}

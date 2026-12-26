@@ -2,7 +2,7 @@
  * The API of Quack extensions, version 1.
  *
  * Quack never waits for an extension. An extension starts when the user runs
- * one of its commands, every call returns a promise, and events arrive after
+ * one of its commands or opens one of its views, every call returns a promise, and events arrive after
  * the fact. Code that runs for over a second without `await` is stopped.
  */
 declare module "quack" {
@@ -93,6 +93,18 @@ declare module "quack" {
      * @param path relative to the project, with forward slashes
      */
     open(path: string, position?: Position): Promise<void>
+
+    /**
+     * Shows a read-only page in place of the editor, until the user closes it
+     * or opens a file. It replaces an earlier page. At most 256 KiB of
+     * Markdown. Images show their alternative text, and HTML is left out.
+     * @example
+     * await ctx.showPage({ title: "Issue 12", markdown: `# ${issue.title}\n\n${issue.body}` })
+     */
+    showPage(page: { readonly title: string; readonly markdown: string }): Promise<void>
+
+    /** Opens a view of this extension in the sidebar. */
+    showView(id: string): Promise<void>
   }
 
   export interface CommandHandler {
@@ -110,6 +122,67 @@ declare module "quack" {
      * }
      */
     function register(id: string, handler: CommandHandler): Disposable
+  }
+
+  export type Icon =
+    | "branch" | "check" | "clock" | "close" | "commit" | "dot" | "download" | "file" | "folder" | "info"
+    | "merge" | "pencil" | "plus" | "search" | "tag" | "upload" | "warning"
+
+  export type Color = "blue" | "dim" | "green" | "purple" | "red" | "yellow"
+
+  export interface ViewItem {
+    /** Identifies the item in the whole view, also after a refresh. 1 to 200 characters. */
+    readonly id: string
+    /** One line. */
+    readonly label: string
+    /** Shown in a dimmer color at the right. Keep it short. */
+    readonly note?: string
+    readonly icon?: Icon
+    /** Of the icon. "dim" by default. */
+    readonly color?: Color
+    /** Whether the item has children. Quack asks `items` for them once the user expands it. */
+    readonly expandable?: boolean
+    /** Entries of the context menu. `action` runs them. At most 20. */
+    readonly menu?: readonly { readonly id: string; readonly label: string }[]
+  }
+
+  export interface ViewProvider {
+    /**
+     * Returns the rows below `parent`, or the top rows without one. At most
+     * 1,000. Quack calls it when the user opens the view or expands an item,
+     * and after a refresh. It shows the old rows until the new ones arrive.
+     */
+    items(ctx: { readonly signal: AbortSignal }, parent?: string): Promise<readonly ViewItem[]> | readonly ViewItem[]
+    /** Called when the user opens an item that isn't expandable. A newer one cancels it. */
+    open?(ctx: CommandContext, item: string): Promise<void> | void
+    /** Called with the id of the chosen entry of an item's menu. */
+    action?(ctx: CommandContext, item: string, action: string): Promise<void> | void
+  }
+
+  /** Lists in the sidebar. The user opens them from the command palette. */
+  export namespace views {
+    /**
+     * Sets the code of a view. Call it in `activate`, once for each view in
+     * quack.json, which also holds the title.
+     * @throws QuackError "InvalidArgument" if quack.json doesn't declare the view
+     * @example
+     * let count = 50
+     * views.register("issues", {
+     *   async items({ signal }) {
+     *     const issues = await load(count, signal)
+     *     const rows: ViewItem[] = issues.map(v => ({ id: `issue-${v.id}`, label: v.title, icon: "dot", color: "green" }))
+     *     return issues.length < count ? rows : [...rows, { id: "more", label: "Load more" }]
+     *   },
+     *   async open(ctx, item) {
+     *     if (item === "more") { count += 50; return views.refresh("issues") }
+     *     await ctx.showPage(await describe(item, ctx.signal))
+     *   },
+     * })
+     */
+    function register(id: string, provider: ViewProvider): Disposable
+
+    /** Asks for the rows again if the view is open. Selected and expanded items stay. At most 4 times a second. */
+    function refresh(id: string): Promise<void>
   }
 
   export interface ActiveDocument {
@@ -233,18 +306,33 @@ declare module "quack" {
   export namespace ui {
     /** Shows a short message for four seconds, without taking the focus. */
     function notify(text: string, level?: "info" | "warning"): Promise<void>
+
+    /**
+     * Shows a label in the status bar while the extension runs, or removes it
+     * with null. An extension has one label, and it is hidden in a narrow window.
+     * @example
+     * await ui.setStatus({ text: "3 reviews", command: "reviews" })
+     */
+    function setStatus(status: { /** At most 40 characters. */ readonly text: string; /** Runs on a click. */ readonly command?: string } | null): Promise<void>
   }
 }
 
 /** Only in *.test.ts, run by `quack-ext test`. */
 declare module "quack/test" {
-  import type { Json, Position, Range } from "quack"
+  import type { Json, Position, Range, ViewItem } from "quack"
 
   /** Adds a test. Each one gets a new extension and an empty fake editor. */
   export function test(name: string, run: () => void | Promise<void>): void
 
   /** Runs a command like the user would, and fails if the command fails. */
   export function run(command: string): Promise<void>
+
+  /** Asks a view for its rows, like opening it or expanding `parent` would. */
+  export function items(view: string, parent?: string): Promise<ViewItem[]>
+  /** Opens an item of a view, like a click. */
+  export function openItem(view: string, item: string): Promise<void>
+  /** Runs an entry of the menu of an item. */
+  export function runAction(view: string, item: string, action: string): Promise<void>
 
   export const assert: {
     ok(value: unknown, message?: string): asserts value
@@ -278,5 +366,11 @@ declare module "quack/test" {
     readonly requests: readonly { readonly url: string; readonly method: string; readonly headers: Readonly<Record<string, string>>; readonly body: string }[]
     readonly notices: readonly { readonly text: string; readonly level: "info" | "warning" }[]
     readonly opened: readonly { readonly path: string; readonly position?: Position }[]
+    readonly pages: readonly { readonly title: string; readonly markdown: string }[]
+    /** The views that were refreshed, in order. */
+    readonly refreshed: readonly string[]
+    readonly status: { readonly text: string; readonly command?: string } | null
+    /** The last view opened with `ctx.showView`. */
+    readonly view: string | undefined
   }
 }

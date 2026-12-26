@@ -83,6 +83,7 @@ func (a *app) syncKeyboard() {
 }
 
 func (a *app) key(e event) {
+	a.extensions.input = time.Now()
 	a.bindEditor()
 	a.wrapWork = nil
 	if a.picker != nil && a.picker.auth != nil {

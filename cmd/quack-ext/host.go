@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/QuackEditor/Quack/internal/extbridge"
+	"github.com/QuackEditor/Quack/internal/markdown"
 )
 
 // The host serves one window. It reads calls from quack until its input ends.
@@ -54,11 +55,12 @@ func (h *host) serve(in io.Reader) error {
 		switch m.Kind {
 		case extbridge.Call:
 			var q extbridge.Run
-			if m.Method != "run" || json.Unmarshal(m.Data, &q) != nil {
+			known := m.Method == extbridge.RunCommand || m.Method == extbridge.ListItems || m.Method == extbridge.OpenItem || m.Method == extbridge.RunAction
+			if !known || json.Unmarshal(m.Data, &q) != nil {
 				h.send(extbridge.Message{ID: m.ID, Kind: extbridge.Reply, Error: extbridge.Errorf(extbridge.InvalidArgument, "unknown call "+m.Method)})
 				continue
 			}
-			h.run(m.ID, m.Extension, q)
+			h.run(m.ID, m.Extension, m.Method, q)
 		case extbridge.Cancel:
 			h.mu.Lock()
 			x := h.runs[m.ID]
@@ -118,7 +120,7 @@ func (h *host) ask(ctx context.Context, id, method string, data json.RawMessage)
 	}
 }
 
-func (h *host) run(id uint64, ext string, q extbridge.Run) {
+func (h *host) run(id uint64, ext, method string, q extbridge.Run) {
 	h.mu.Lock()
 	x := h.machines[ext]
 	fresh := x == nil || x.ctx.Err() != nil
@@ -131,18 +133,18 @@ func (h *host) run(id uint64, ext string, q extbridge.Run) {
 	}
 	h.runs[id] = x
 	h.mu.Unlock()
-	done := func(err error) {
+	done := func(data json.RawMessage, err error) {
 		h.mu.Lock()
 		delete(h.runs, id)
 		h.mu.Unlock()
-		h.send(extbridge.Message{ID: id, Kind: extbridge.Reply, Error: extbridge.AsError(err)})
+		h.send(extbridge.Message{ID: id, Kind: extbridge.Reply, Data: data, Error: extbridge.AsError(err)})
 	}
 	if !fresh {
 		go func() {
 			select {
-			case x.jobs <- func() { x.run(id, q.Command, done) }:
+			case x.jobs <- func() { x.run(id, method, q, done) }:
 			case <-x.ctx.Done():
-				done(extbridge.Errorf(extbridge.Cancelled, "The extension was stopped"))
+				done(nil, extbridge.Errorf(extbridge.Cancelled, "The extension was stopped"))
 			}
 		}()
 		return
@@ -158,11 +160,11 @@ func (h *host) run(id uint64, ext string, q extbridge.Run) {
 			h.mu.Unlock()
 			x.broken = err
 			x.stop()
-			done(err)
+			done(nil, err)
 			x.loop() // fails the runs that arrived meanwhile
 			return
 		}
-		x.run(id, q.Command, done)
+		x.run(id, method, q, done)
 		x.loop()
 	}()
 }
@@ -187,6 +189,12 @@ func (h *host) load(x *machine, ext string, q extbridge.Run) error {
 			return fetch(ctx, m, data)
 		case method == "project.readFile":
 			return readProjectFile(q.Root, data)
+		case method == "ui.showPage":
+			page, err := renderPage(data)
+			if err != nil {
+				return nil, err
+			}
+			data = page
 		case strings.HasPrefix(method, "storage."):
 			return store(ext, method, data)
 		}
@@ -194,6 +202,21 @@ func (h *host) load(x *machine, ext string, q extbridge.Run) error {
 	}
 	h.mu.Unlock()
 	return x.load(bundle, nil)
+}
+
+func renderPage(data json.RawMessage) (json.RawMessage, error) {
+	var q struct {
+		Run             uint64
+		Title, Markdown string
+	}
+	if err := json.Unmarshal(data, &q); err != nil {
+		return nil, extbridge.Errorf(extbridge.InvalidArgument, err.Error())
+	}
+	if len(q.Markdown) > extbridge.MaxPage {
+		return nil, extbridge.Errorf(extbridge.TooLarge, "A page can have at most 256 KiB")
+	}
+	c := markdown.Page(q.Markdown)
+	return extbridge.Data(extbridge.Page{Run: q.Run, Title: q.Title, Text: c.Hover, Runs: c.Runs}), nil
 }
 
 // Compiling needs far more memory than running, so another process does it.

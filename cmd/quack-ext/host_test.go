@@ -25,7 +25,7 @@ func must(t *testing.T, err error) {
 }
 
 const testManifest = `{"id":"test.ext","name":"Test","version":"1.0.0","api":1,"main":"src/main.ts",
-	"commands":{"go":{"title":"Go"},"other":{"title":"Other"}},
+	"commands":{"go":{"title":"Go"},"other":{"title":"Other"}},"views":{"list":{"title":"List"}},
 	"permissions":{"documents":"read","project":"read","hosts":["api.example.com","cdn.example.com"]}}`
 
 func extension(t *testing.T, manifest string, files map[string]string) string {
@@ -276,6 +276,122 @@ func TestRequests(t *testing.T) {
 	}
 }
 
+func (w *window) call(method string, q extbridge.Run) uint64 {
+	w.next++
+	q.Dir, q.Root = w.dir, w.root
+	w.send(extbridge.Message{ID: w.next, Kind: extbridge.Call, Extension: "test.ext", Method: method, Data: extbridge.Data(q)})
+	return w.next
+}
+
+func TestViews(t *testing.T) {
+	w := open(t, `import { commands, ui, views } from "quack"
+export function activate() {
+  commands.register("go", { run: ctx => ctx.showView("list") })
+  commands.register("other", { run: () => ui.setStatus({ text: "3", command: "go" }) })
+  views.register("list", {
+    items(ctx, parent) {
+      if (parent === "bad") return [{ id: "a", label: "" }, { id: "a", label: "" }]
+      if (parent === "icon") return [{ id: "a", label: "", icon: "nope" as "file" }]
+      return parent ? [{ id: parent + "/1", label: "One" }] : [{ id: "top", label: "Top", note: "2", icon: "folder", color: "blue", expandable: true, menu: [{ id: "x", label: "X" }] }]
+    },
+    open: (ctx, item) => ctx.showPage({ title: item, markdown: "# Hi\n\nSome **bold** [link](https://example.com/a)" }),
+    action: (ctx, item, action) => ui.notify(item + action),
+  })
+}`)
+	list := func(parent string) (string, *extbridge.Error) {
+		m := w.reply(w.call(extbridge.ListItems, extbridge.Run{View: "list", Item: parent}))
+		return string(m.Data), m.Error
+	}
+	if s, err := list(""); err != nil || s != `[{"id":"top","label":"Top","note":"2","icon":"folder","color":"blue","expandable":true,"menu":[{"id":"x","label":"X"}]}]` {
+		t.Fatal(s, err)
+	}
+	if s, err := list("top"); err != nil || !strings.Contains(s, "top/1") {
+		t.Fatal(s, err)
+	}
+	for _, parent := range []string{"bad", "icon"} {
+		if _, err := list(parent); err == nil || err.Code != extbridge.InvalidArgument {
+			t.Fatal(parent, err)
+		}
+	}
+	id := w.call(extbridge.OpenItem, extbridge.Run{View: "list", Item: "top"})
+	m := w.receive()
+	var p extbridge.Page
+	must(t, json.Unmarshal(m.Data, &p))
+	if m.Method != "ui.showPage" || p.Run != id || p.Title != "top" || p.Text != "Hi\n\nSome bold link" || len(p.Runs) != 3 || p.Runs[2].URL != "https://example.com/a" {
+		t.Fatalf("%s %+v", m.Method, p)
+	}
+	w.send(extbridge.Message{ID: m.ID, Kind: extbridge.Reply})
+	w.reply(id)
+	if got, err := w.finish(w.call(extbridge.RunAction, extbridge.Run{View: "list", Item: "top", Action: "x"})); err != nil || !slices.Equal(got, []string{"topx"}) {
+		t.Fatal(got, err)
+	}
+	for command, want := range map[string]string{"go": `"view":"list"`, "other": `{"command":"go","text":"3"}`} {
+		id := w.run(command)
+		if m := w.receive(); !strings.Contains(string(m.Data), want) {
+			var v any
+			json.Unmarshal(m.Data, &v)
+			if string(extbridge.Data(v)) != want {
+				t.Fatal(string(m.Data))
+			}
+			w.send(extbridge.Message{ID: m.ID, Kind: extbridge.Reply})
+		} else {
+			w.send(extbridge.Message{ID: m.ID, Kind: extbridge.Reply})
+		}
+		w.reply(id)
+	}
+}
+
+// The reply to a call.
+func (w *window) reply(id uint64) extbridge.Message {
+	w.t.Helper()
+	for {
+		if m := w.receive(); m.Kind == extbridge.Reply && m.ID == id {
+			return m
+		}
+	}
+}
+
+func TestPageLimit(t *testing.T) {
+	if _, err := renderPage(extbridge.Data(map[string]string{"markdown": strings.Repeat("x", extbridge.MaxPage+1)})); err == nil {
+		t.Fatal("accepted")
+	}
+}
+
+func TestViewFakes(t *testing.T) {
+	dir := extension(t, testManifest, map[string]string{"src/main.ts": `import { commands, ui, views } from "quack"
+export function activate(): void {
+  commands.register("go", { run: ctx => ctx.showView("list") })
+  commands.register("other", { run: () => ui.setStatus({ text: "3", command: "go" }) })
+  views.register("list", {
+    items: (_, parent) => parent ? [] : [{ id: "a", label: "A" }],
+    open: (ctx, item) => ctx.showPage({ title: item, markdown: "*x*" }),
+    action: () => views.refresh("list"),
+  })
+}`, "src/main.test.ts": `import { assert, editor, items, openItem, run, runAction, test } from "quack/test"
+test("view", async () => {
+  assert.equal((await items("list")).map(v => v.label), ["A"])
+  assert.equal((await items("list", "a")).length, 0)
+  await openItem("list", "a")
+  assert.equal(editor.pages, [{ title: "a", markdown: "*x*" }])
+  await runAction("list", "a", "x")
+  assert.equal(editor.refreshed, ["list"])
+  await run("go")
+  assert.equal(editor.view, "list")
+  await run("other")
+  assert.equal(editor.status, { text: "3", command: "go" })
+})`})
+	config, err := sdk.Template.ReadFile("template/tsconfig.json")
+	must(t, err)
+	must(t, os.WriteFile(filepath.Join(dir, "tsconfig.json"), config, 0o600))
+	must(t, writeTypes(dir))
+	if r := check(dir); len(r.Problems) != 0 {
+		t.Fatal(r.Problems)
+	}
+	if r := runTests(dir); len(r.Tests) != 1 || !r.Tests[0].OK {
+		t.Fatalf("%+v", r)
+	}
+}
+
 func TestBrokenInput(t *testing.T) {
 	for name, line := range map[string]string{"not JSON": "nope\n", "too long": strings.Repeat("x", extbridge.MaxMessage+1) + "\n"} {
 		if err := newHost(io.Discard).serve(strings.NewReader(line)); err == nil {
@@ -433,7 +549,7 @@ func TestTypesMatchRuntime(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Fatalf("runtime %q\ntypes   %q", got, want)
 	}
-	codes := regexp.MustCompile(`(?m)^    \| "(\w+)"`).FindAllStringSubmatch(text, -1)
+	codes := regexp.MustCompile(`(?m)^    \| "([A-Z]\w+)"`).FindAllStringSubmatch(text, -1)
 	if len(codes) != 10 {
 		t.Fatalf("%d error codes", len(codes))
 	}

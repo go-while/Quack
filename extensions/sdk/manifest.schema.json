@@ -3,7 +3,7 @@
   "title": "quack.json",
   "type": "object",
   "additionalProperties": false,
-  "required": ["id", "name", "version", "api", "main", "commands"],
+  "required": ["id", "name", "version", "api", "main"],
   "properties": {
     "$schema": { "type": "string" },
     "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)+$", "maxLength": 64, "description": "publisher.name, in lowercase. Settings and storage belong to it, so don't change it." },
@@ -14,7 +14,6 @@
     "main": { "type": "string", "pattern": "\\.ts$", "description": "The file that exports activate." },
     "commands": {
       "type": "object",
-      "minProperties": 1,
       "maxProperties": 100,
       "propertyNames": { "pattern": "^[a-z][a-zA-Z0-9-]*$" },
       "additionalProperties": {
@@ -22,6 +21,17 @@
         "additionalProperties": false,
         "required": ["title"],
         "properties": { "title": { "type": "string", "minLength": 1, "maxLength": 80, "description": "Shown in the command palette after the name of the extension." } }
+      }
+    },
+    "views": {
+      "type": "object",
+      "maxProperties": 20,
+      "propertyNames": { "pattern": "^[a-z][a-zA-Z0-9-]*$" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["title"],
+        "properties": { "title": { "type": "string", "minLength": 1, "maxLength": 40, "description": "Shown above the list in the sidebar, and in the command palette." } }
       }
     },
     "permissions": {

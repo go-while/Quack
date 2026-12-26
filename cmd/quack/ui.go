@@ -186,6 +186,8 @@ func (a *app) sidebar() {
 	a.drawSearch()
 	if a.rebaseShown() {
 		a.drawRebase()
+	} else if a.viewShown() {
+		a.drawView()
 	} else if a.history != nil && a.sidebarResults() == nil {
 		a.drawHistory(p.scrollList)
 	} else {

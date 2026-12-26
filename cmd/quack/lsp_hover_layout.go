@@ -280,9 +280,7 @@ func (c *hoverCard) wrap(lines []hoverLine, maxW, continuation int, scroll bool)
 	return min(width, maxW)
 }
 
-func (a *app) layoutHover(c *hoverCard, anchor box) {
-	left, right := a.Width+6, a.codeRight()-6
-	above, below := anchor.y-a.barHeight()-5, a.editorBottom()-anchor.y-anchor.h-5
+func (a *app) hoverMetrics(c *hoverCard) {
 	line, baseline := a.fileLine, a.fileBaseline
 	if a.Font != a.prefs.InterfaceSize {
 		if a.hoverFonts == nil {
@@ -293,6 +291,12 @@ func (a *app) layoutHover(c *hoverCard, anchor box) {
 	}
 	c.step = max(line, int(math.Ceil(a.Font))+6)
 	c.baseline = c.step/2 + baseline
+}
+
+func (a *app) layoutHover(c *hoverCard, anchor box) {
+	left, right := a.Width+6, a.codeRight()-6
+	above, below := anchor.y-a.barHeight()-5, a.editorBottom()-anchor.y-anchor.h-5
+	a.hoverMetrics(c)
 	capacity := clamp((max(above, below)-2*hoverPadY)/c.step, 1, 12)
 	lines := a.measureHover(c)
 	width := c.wrap(lines, right-left, 2*a.cw, false)

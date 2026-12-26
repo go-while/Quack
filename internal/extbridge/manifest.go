@@ -27,10 +27,16 @@ type Manifest struct {
 	API         int                `json:"api"`
 	Main        string             `json:"main"`
 	Commands    map[string]Command `json:"commands,omitempty"`
+	Views       map[string]View    `json:"views,omitempty"`
 	Permissions Permissions        `json:"permissions,omitempty"`
 }
 
 type Command struct {
+	Title string `json:"title"`
+}
+
+// View is a list in the sidebar.
+type View struct {
 	Title string `json:"title"`
 }
 
@@ -89,10 +95,12 @@ func (m *Manifest) validate() error {
 		return fmt.Errorf("api: this version of Quack supports %d, not %d", API, m.API)
 	case !filepath.IsLocal(filepath.FromSlash(m.Main)) || !strings.HasSuffix(m.Main, ".ts"):
 		return fmt.Errorf("main: %q must be a .ts file inside the extension", m.Main)
-	case len(m.Commands) == 0:
-		return errors.New("commands: declare at least one, since nothing else starts an extension")
+	case len(m.Commands)+len(m.Views) == 0:
+		return errors.New("commands: declare a command or a view, since nothing else starts an extension")
 	case len(m.Commands) > 100:
 		return errors.New("commands: at most 100")
+	case len(m.Views) > 20:
+		return errors.New("views: at most 20")
 	case m.Permissions.Documents != "" && m.Permissions.Documents != "read" && m.Permissions.Documents != "edit":
 		return errors.New(`permissions.documents: must be "read" or "edit"`)
 	case m.Permissions.Project != "" && m.Permissions.Project != "read":
@@ -104,6 +112,14 @@ func (m *Manifest) validate() error {
 		}
 		if !oneLine(c.Title, 80) {
 			return fmt.Errorf("commands.%s.title: must be one line of at most 80 bytes", id)
+		}
+	}
+	for id, v := range m.Views {
+		if !commandPattern.MatchString(id) {
+			return fmt.Errorf("views.%s: use letters, digits and dashes, starting with a lowercase letter", id)
+		}
+		if !oneLine(v.Title, 40) {
+			return fmt.Errorf("views.%s.title: must be one line of at most 40 bytes", id)
 		}
 	}
 	for _, host := range m.Permissions.Hosts {

@@ -90,6 +90,15 @@ func (a *app) activeHoverCard() *hoverCard {
 	return nil
 }
 
+// The card that a drag selects or scrolls. A page of an extension is one too.
+func (a *app) selectableCard() *hoverCard {
+	c := a.activeHoverCard()
+	if p := a.page(); c == nil && p != nil {
+		c = &p.card
+	}
+	return c
+}
+
 func (a *app) releaseHoverCard(c *hoverCard) {
 	if c != nil {
 		if a.hoverDrag() {

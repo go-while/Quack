@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -48,30 +49,43 @@ type extensionConfig struct {
 
 type installedExtension struct {
 	*extbridge.Manifest
-	dir string
+	dir    string
+	linked bool // from extensionsFile
 }
 
 type extensionCommand struct {
 	command
-	ext *installedExtension
-	id  string
+	ext  *installedExtension
+	id   string
+	view bool // show the view with this ID
 }
 
 type extensionScan struct {
-	commands []extensionCommand
-	problems []string
+	installed []*installedExtension
+	commands  []extensionCommand
+	problems  []string
+}
+
+type extensionStatus struct {
+	ext *installedExtension
+	extbridge.Status
 }
 
 // Everything here belongs to the UI thread, except for the client's channels.
 type extensionStore struct {
 	scanned  bool
 	scanning chan extensionScan
-	commands []extensionCommand
+	extensionScan
 	client   *extensionClient
 	crashes  map[string]int
 	serial   uint64 // of documents, for revisions
 	next     uint64 // call to the host
 	runs     map[uint64]*extensionRun
+	loads    map[uint64]viewLoad
+	view     *extensionView
+	page     *extensionPage
+	status   []extensionStatus
+	input    time.Time // the last key or movement
 	watched  *document
 	version  uint64
 	changed  time.Time // when to tell extensions about it
@@ -81,7 +95,8 @@ type extensionStore struct {
 }
 
 type extensionRun struct {
-	command extensionCommand
+	ext     *installedExtension
+	name    string
 	origin  extensionOrigin
 	labelAt time.Time
 	ask     uint64 // of the host, answered by the picker
@@ -102,6 +117,7 @@ type extensionClient struct {
 	stop  context.CancelFunc
 	out   chan extbridge.Message
 	work  chan struct{} // limits the workers
+	page  chan struct{} // full while one waits for the UI
 	mu    sync.Mutex
 	room  *sync.Cond
 	inbox []func(*app)
@@ -109,7 +125,7 @@ type extensionClient struct {
 
 func newExtensionClient() *extensionClient {
 	ctx, stop := context.WithCancel(context.Background())
-	c := &extensionClient{ctx: ctx, stop: stop, out: make(chan extbridge.Message, 256), work: make(chan struct{}, 8)}
+	c := &extensionClient{ctx: ctx, stop: stop, out: make(chan extbridge.Message, 256), work: make(chan struct{}, 8), page: make(chan struct{}, 1)}
 	c.room = sync.NewCond(&c.mu)
 	context.AfterFunc(ctx, func() { c.mu.Lock(); c.room.Broadcast(); c.mu.Unlock() })
 	return c
@@ -325,7 +341,22 @@ func (c *extensionClient) handle(m extbridge.Message) func(*app) {
 	}
 	switch m.Kind {
 	case extbridge.Reply:
-		return func(a *app) { a.finishExtension(m.ID, m.Error) }
+		var items []extbridge.Item
+		if m.Error == nil && len(m.Data) > 0 {
+			if err := parse(&items); err != nil {
+				m.Error = extbridge.AsError(err)
+			} else {
+				items, m.Error = extensionItems(items)
+			}
+		}
+		return func(a *app) {
+			if l, ok := a.extensions.loads[m.ID]; ok {
+				delete(a.extensions.loads, m.ID)
+				a.finishView(l, items, m.Error)
+				return
+			}
+			a.finishExtension(m.ID, m.Error)
+		}
 	case extbridge.Cancel:
 		return func(a *app) { a.cancelAsk(m.ID) }
 	case extbridge.Call:
@@ -345,6 +376,68 @@ func (c *extensionClient) handle(m extbridge.Message) func(*app) {
 		return func(a *app) {
 			a.extensions.notice, a.extensions.icon = text, icon
 			c.reply(m.ID, nil, nil)
+		}
+	case "ui.setStatus":
+		var q extbridge.Status
+		if err := parse(&q); err != nil {
+			return refuse(err)
+		}
+		q.Text = extensionText(q.Text, 40)
+		return func(a *app) {
+			a.setExtensionStatus(m.Extension, q)
+			c.reply(m.ID, nil, nil)
+		}
+	case "views.refresh":
+		var q extbridge.Run
+		if err := parse(&q); err != nil {
+			return refuse(err)
+		}
+		return func(a *app) {
+			a.refreshSoon(m.Extension, q.View)
+			c.reply(m.ID, nil, nil)
+		}
+	case "ui.showPage":
+		var q extbridge.Page
+		if err := parse(&q); err != nil {
+			return refuse(err)
+		}
+		page, err := newExtensionPage(q)
+		if err != nil {
+			return refuse(err)
+		}
+		page.extension = m.Extension
+		// Pages are large, so take the next one once the window has this one.
+		select {
+		case c.page <- struct{}{}:
+		case <-c.ctx.Done():
+			return nil
+		}
+		return func(a *app) {
+			<-c.page
+			if r := c.running(a, m, q.Run); r != nil {
+				a.showPage(page)
+				r.origin = a.extensionOrigin()
+				c.reply(m.ID, nil, nil)
+			}
+		}
+	case "ui.showView":
+		var q struct {
+			Run  uint64
+			View string
+		}
+		if err := parse(&q); err != nil {
+			return refuse(err)
+		}
+		return func(a *app) {
+			if r := c.running(a, m, q.Run); r != nil {
+				if _, ok := r.ext.Views[q.View]; !ok {
+					c.reply(m.ID, nil, extbridge.Errorf(extbridge.InvalidArgument, "There is no view "+q.View))
+					return
+				}
+				a.openExtensionView(r.ext, q.View)
+				r.origin = a.extensionOrigin()
+				c.reply(m.ID, nil, nil)
+			}
 		}
 	case "ui.pick", "ui.prompt", "project.open":
 		var q struct {
@@ -373,13 +466,8 @@ func (c *extensionClient) handle(m extbridge.Message) func(*app) {
 		}
 		title, value := extensionText(q.Title, 100), extensionText(q.Value, 1000)
 		return func(a *app) {
-			r := a.extensions.runs[q.Run]
-			if r == nil || r.command.ext.ID != m.Extension {
-				c.reply(m.ID, nil, extbridge.Errorf(extbridge.Cancelled, "The command has finished"))
-				return
-			}
-			if r.origin != a.extensionOrigin() || !a.undisturbed() {
-				c.reply(m.ID, nil, extbridge.Errorf(extbridge.UserMoved, "The user went on to something else"))
+			r := c.running(a, m, q.Run)
+			if r == nil {
 				return
 			}
 			switch m.Method {
@@ -427,6 +515,36 @@ func (c *extensionClient) handle(m extbridge.Message) func(*app) {
 	return refuse(extbridge.Errorf(extbridge.InvalidArgument, "This version of Quack has no "+m.Method))
 }
 
+// The run that a call belongs to, if it may still change what has the focus.
+// Otherwise answer the call.
+func (c *extensionClient) running(a *app, m extbridge.Message, id uint64) *extensionRun {
+	r := a.extensions.runs[id]
+	if r == nil || r.ext.ID != m.Extension {
+		c.reply(m.ID, nil, extbridge.Errorf(extbridge.Cancelled, "The command has finished"))
+		return nil
+	}
+	if r.origin != a.extensionOrigin() || !a.undisturbed() {
+		c.reply(m.ID, nil, extbridge.Errorf(extbridge.UserMoved, "The user went on to something else"))
+		return nil
+	}
+	return r
+}
+
+func (a *app) setExtensionStatus(ext string, s extbridge.Status) {
+	x := &a.extensions
+	i := slices.IndexFunc(x.status, func(v extensionStatus) bool { return v.ext.ID == ext })
+	at := slices.IndexFunc(x.installed, func(v *installedExtension) bool { return v.ID == ext })
+	switch {
+	case i >= 0 && s.Text == "":
+		x.status = slices.Delete(x.status, i, i+1)
+	case i >= 0:
+		x.status[i].Status = s
+	case s.Text != "" && at >= 0:
+		x.status = append(x.status, extensionStatus{x.installed[at], s})
+	}
+	a.paint = true
+}
+
 // Whether something else has the user's attention.
 func (a *app) undisturbed() bool {
 	return a.picker == nil && a.dialog == "" && a.settings == nil && a.treeMenu == nil && a.naming == nil && !a.quit && !a.closeProject
@@ -461,9 +579,9 @@ func (a *app) pickFor(c *extensionClient, r *extensionRun, ask uint64, title str
 		list[i] = choice(iconRight, v.Label, func() { c.answer(a, r, i) }).noted(v.Note)
 	}
 	if title == "" {
-		title = r.command.name
+		title = r.name
 	}
-	a.syncMenu(choice(iconWrench, title, nil), list...)
+	a.syncMenu(choice(iconExtension, title, nil), list...)
 	r.ask, r.picker = ask, a.picker
 	a.picker.cancel = func() { c.answer(a, r, nil) }
 }
@@ -726,9 +844,14 @@ func scanExtensions() (s extensionScan) {
 	if err := readConfig(extensionsFile, &config); err != nil {
 		s.problems = append(s.problems, "Could not read "+extensionsFile+" · "+err.Error())
 	}
+	own := len(dirs)
 	dirs = append(dirs, config.Folders...)
 	seen := make(map[string]bool)
-	for _, dir := range dirs {
+	names := make(map[string]bool) // shortcuts.json knows commands by name
+	for _, c := range shortcutCommands {
+		names[c.name] = true
+	}
+	for i, dir := range dirs {
 		m, err := extbridge.ReadManifest(dir)
 		if err != nil {
 			if !errors.Is(err, os.ErrNotExist) {
@@ -741,14 +864,22 @@ func scanExtensions() (s extensionScan) {
 			continue
 		}
 		seen[m.ID] = true
-		x := &installedExtension{m, dir}
-		var ids []string
-		for id := range m.Commands {
-			ids = append(ids, id)
+		x := &installedExtension{m, dir, i >= own}
+		s.installed = append(s.installed, x)
+		add := func(id, title string, view bool) {
+			name := m.Name + ": " + title
+			if names[name] {
+				s.problems = append(s.problems, m.ID+" · There already is a command "+name)
+				return
+			}
+			names[name] = true
+			s.commands = append(s.commands, extensionCommand{command{name: name}, x, id, view})
 		}
-		slices.Sort(ids)
-		for _, id := range ids {
-			s.commands = append(s.commands, extensionCommand{command{name: m.Name + ": " + m.Commands[id].Title}, x, id})
+		for _, id := range slices.Sorted(maps.Keys(m.Commands)) {
+			add(id, m.Commands[id].Title, false)
+		}
+		for _, id := range slices.Sorted(maps.Keys(m.Views)) {
+			add(id, "Show "+m.Views[id].Title, true)
 		}
 	}
 	for i := range s.commands {
@@ -775,8 +906,8 @@ func (a *app) extensionPalette() (list []command) {
 	for _, c := range a.extensions.commands {
 		list = append(list, c.command)
 	}
-	list = append(list, command{name: "Extensions: Load Folder", id: loadExtension})
-	if len(a.extensions.commands) > 0 {
+	list = append(list, command{name: "Extensions: Manage", id: manageExtensions}, command{name: "Extensions: Load Folder", id: loadExtension})
+	if len(a.extensions.installed) > 0 {
 		list = append(list, command{name: "Extensions: Reload", id: reloadExtensions})
 	}
 	if len(a.extensions.runs) > 0 {
@@ -786,7 +917,13 @@ func (a *app) extensionPalette() (list []command) {
 }
 
 func (a *app) runExtensionCommand(c command) bool {
+	if a.remote != nil && c.id >= loadExtension {
+		a.message("Extensions are not available in SSH projects")
+		return true
+	}
 	switch c.id {
+	case manageExtensions:
+		a.manageExtensions()
 	case loadExtension:
 		a.askText("Folder of the extension", "", a.addExtensionFolder)
 	case reloadExtensions:
@@ -830,31 +967,41 @@ func (a *app) addExtensionFolder(dir string) {
 	if !filepath.IsAbs(dir) {
 		dir = filepath.Join(a.root, dir)
 	}
+	a.changeExtensionFolders("Could not load the extension", func(config *extensionConfig) error {
+		if _, err := extbridge.ReadManifest(dir); err != nil {
+			return err
+		}
+		if dir := filepath.Clean(dir); !slices.Contains(config.Folders, dir) {
+			config.Folders = append(config.Folders, dir)
+		}
+		return nil
+	})
+}
+
+// change runs in a worker, followed by a scan.
+func (a *app) changeExtensionFolders(problem string, change func(*extensionConfig) error) {
 	done := make(chan extensionScan, 1)
 	a.extensions.scanning = done
 	go func() {
 		defer postWake()
-		_, err := extbridge.ReadManifest(dir)
-		if err == nil {
-			err = saveExtensionFolder(filepath.Clean(dir))
-		}
+		err := saveExtensionFolders(change)
 		s := scanExtensions()
 		if err != nil {
-			s.problems = append([]string{"Could not load the extension · " + err.Error()}, s.problems...)
+			s.problems = append([]string{problem + " · " + err.Error()}, s.problems...)
 		}
 		done <- s
 	}()
 }
 
-func saveExtensionFolder(dir string) error {
+func saveExtensionFolders(change func(*extensionConfig) error) error {
 	var config extensionConfig
 	if err := readConfig(extensionsFile, &config); err != nil {
 		return err
 	}
-	if slices.Contains(config.Folders, dir) {
-		return nil
+	old := slices.Clone(config.Folders)
+	if err := change(&config); err != nil || slices.Equal(old, config.Folders) {
+		return err
 	}
-	config.Folders = append(config.Folders, dir)
 	path, err := configFile(extensionsFile)
 	if err != nil {
 		return err
@@ -874,47 +1021,57 @@ func saveExtensionFolder(dir string) error {
 
 // Ask once in each project, and again when the extension wants more.
 func (a *app) startExtension(c extensionCommand) {
-	if a.extensions.crashes[c.ext.ID] >= extensionCrashes {
-		a.notify(iconWarning, c.ext.Name+" stopped working too often · Reload extensions to try again")
-		return
+	run := func() {
+		if c.view {
+			a.openExtensionView(c.ext, c.id)
+		} else {
+			a.launchExtension(c.ext, c.name, extbridge.RunCommand, extbridge.Run{Command: c.id})
+		}
 	}
-	digest := c.ext.Permissions.Digest()
-	if a.Extensions[c.ext.ID] == digest {
-		a.launchExtension(c)
+	if a.extensionAllowed(c.ext) {
+		run()
 		return
 	}
 	allow := choice(iconCheck, "Allow "+c.ext.Name+" in this project", func() {
-		if a.Extensions == nil {
-			a.Extensions = make(map[string]string)
-		}
-		a.Extensions[c.ext.ID] = digest
-		a.checkpoint = time.Now()
-		a.launchExtension(c)
+		a.allowExtension(c.ext)
+		run()
 	})
 	list := []menuAction{cancelChoice(), allow}
-	wants := section("It can", choice(iconRight, "Show messages and lists, and open files when you run a command", nil))
+	wants := section("It can", choice(iconRight, "Show messages, lists and pages, and open files when you use it", nil))
 	for _, s := range c.ext.Permissions.Describe() {
 		wants = append(wants, section("It can", choice(iconRight, s, nil))...)
 	}
 	a.syncMenu(choice(iconWarning, "Allow "+c.ext.Name+"?", nil), append(list, wants...)...)
 }
 
-func (a *app) launchExtension(c extensionCommand) {
+// Ask the host for something. Start it if needed, but never wait for it.
+func (a *app) callExtension(ext *installedExtension, method string, q extbridge.Run) (uint64, error) {
 	x := &a.extensions
+	if x.crashes[ext.ID] >= extensionCrashes {
+		return 0, errors.New(ext.Name + " stopped working too often · Reload extensions to try again")
+	}
 	if x.client == nil || x.client.ctx.Err() != nil {
 		x.client = newExtensionClient()
-		x.runs = make(map[uint64]*extensionRun)
+		x.runs, x.loads, x.status = make(map[uint64]*extensionRun), make(map[uint64]viewLoad), nil
 		x.watched = nil
 		go x.client.run(extensionHost)
 	}
+	q.Dir, q.Root = ext.dir, a.root
 	x.next++
-	r := &extensionRun{command: c, origin: a.extensionOrigin(), labelAt: time.Now().Add(extensionLabel)}
-	if !x.client.send(extbridge.Message{ID: x.next, Kind: extbridge.Call, Extension: c.ext.ID, Method: "run",
-		Data: extbridge.Data(extbridge.Run{Dir: c.ext.dir, Root: a.root, Command: c.id})}) {
-		a.message("The extensions are busy")
-		return
+	if !x.client.send(extbridge.Message{ID: x.next, Kind: extbridge.Call, Extension: ext.ID, Method: method, Data: extbridge.Data(q)}) {
+		return 0, errors.New("The extensions are busy")
 	}
-	x.runs[x.next] = r
+	return x.next, nil
+}
+
+func (a *app) launchExtension(ext *installedExtension, name, method string, q extbridge.Run) uint64 {
+	id, err := a.callExtension(ext, method, q)
+	if err != nil {
+		a.notify(iconWarning, err.Error())
+		return 0
+	}
+	a.extensions.runs[id] = &extensionRun{ext: ext, name: name, origin: a.extensionOrigin(), labelAt: time.Now().Add(extensionLabel)}
+	return id
 }
 
 func (a *app) finishExtension(id uint64, err *extbridge.Error) {
@@ -927,11 +1084,11 @@ func (a *app) finishExtension(id uint64, err *extbridge.Error) {
 		return
 	}
 	if err.Code == extbridge.UserMoved {
-		a.message(r.command.name + " stopped, since you went on to something else")
+		a.message(r.name + " stopped, since you went on to something else")
 		return
 	}
 	first, _, _ := strings.Cut(err.Message, "\n")
-	a.notify(iconWarning, r.command.ext.Name+" · "+extensionText(first, 200))
+	a.notify(iconWarning, r.ext.Name+" · "+extensionText(first, 200))
 }
 
 func (a *app) extensionsStopped(c *extensionClient, text string) {
@@ -945,14 +1102,18 @@ func (a *app) extensionsStopped(c *extensionClient, text string) {
 	}
 	blamed := make(map[string]bool)
 	for _, r := range x.runs {
-		blamed[r.command.ext.ID] = true
+		blamed[r.ext.ID] = true
+	}
+	for _, l := range x.loads {
+		blamed[l.view.extension] = true
 	}
 	for id := range blamed {
 		x.crashes[id]++
 	}
-	x.runs = nil
+	x.runs, x.loads, x.status = nil, nil, nil
+	a.stopView("Extensions stopped · Click to try again")
 	if text == "" {
-		text = "Run a command to start them again"
+		text = "Use one to start them again"
 	}
 	a.notify(iconWarning, "Extensions stopped · "+extensionText(text, 200))
 }
@@ -963,7 +1124,8 @@ func (a *app) stopExtensions() {
 		c.stop()
 		a.extensions.client = nil
 	}
-	a.extensions.runs = nil
+	a.extensions.runs, a.extensions.loads, a.extensions.status = nil, nil, nil
+	a.stopView("Extensions stopped · Click to try again")
 }
 
 // Tell running extensions. This never starts one.
@@ -981,13 +1143,16 @@ func (a *app) pollExtensions(now time.Time) {
 	if x.scanning != nil {
 		select {
 		case s := <-x.scanning:
-			x.scanning, x.commands = nil, s.commands
+			x.scanning, x.extensionScan = nil, s
+			a.extensionsFound()
 			if len(s.problems) > 0 {
 				a.notify(iconWarning, "Extensions · "+extensionText(s.problems[0], 200))
 			}
 		default:
 		}
 	}
+	a.pollView(now)
+	a.pollPage()
 	if x.client == nil {
 		return
 	}
@@ -1018,7 +1183,7 @@ func (a *app) pollExtensions(now time.Time) {
 		if !r.labelAt.IsZero() && !now.Before(r.labelAt) {
 			r.labelAt = time.Time{}
 			if r.picker == nil {
-				a.message(r.command.name + " …")
+				a.message(r.name + " …")
 			}
 		}
 	}
@@ -1043,19 +1208,42 @@ func (a *app) pollExtensions(now time.Time) {
 // When to poll again. Workers wake the window, so an idle host costs nothing.
 func (a *app) extensionWait() int {
 	x := &a.extensions
-	if x.client == nil {
-		return 30000
-	}
-	if x.client.waiting() {
+	if x.client != nil && x.client.waiting() || x.page != nil && x.page.measuring() {
 		return 1
 	}
+	wait := 30000
+	if v := x.view; v != nil && v.ext != nil {
+		if !v.refreshAt.IsZero() {
+			wait = clamp(int(time.Until(v.refreshAt)/time.Millisecond)+1, 1, wait)
+		}
+		if !v.due.IsZero() {
+			wait = clamp(int(time.Until(a.viewDue(v))/time.Millisecond)+1, 1, wait)
+		}
+	}
+	if x.client == nil {
+		return wait
+	}
 	if x.notice != "" || !x.changed.IsZero() {
-		return 32
+		return min(wait, 32)
 	}
 	for _, r := range x.runs {
 		if !r.labelAt.IsZero() {
-			return 80
+			return min(wait, 80)
 		}
 	}
-	return 30000
+	return wait
+}
+
+func (a *app) extensionsFound() {
+	x := &a.extensions
+	if a.settings != nil {
+		a.stopRecording() // the row can be another one now
+	}
+	if a.shortcuts != nil {
+		a.shortcuts = a.newKeymap(a.shortcuts.saved)
+	}
+	if a.remote == nil {
+		a.resolveView(x.installed)
+	}
+	a.paint = true
 }

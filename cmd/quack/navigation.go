@@ -151,6 +151,7 @@ func (a *app) revealFile() {
 
 func (a *app) revealEntry(name string) {
 	a.closeHistory()
+	a.closeExtensionView()
 	a.clearSearch()
 	if v := a.gitView; v != nil {
 		if a.git.paths[name].kind > gitIgnored || a.git.folders[name] != gitClean {

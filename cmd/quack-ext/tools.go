@@ -130,10 +130,12 @@ func check(dir string) *report {
 		if err := x.load(bundle, nil); err != nil {
 			r.add("activate", err)
 		} else {
-			for _, id := range x.missing() {
-				r.Problems = append(r.Problems, problem{Code: "command", File: extbridge.ManifestName, Line: 1, Column: 1,
-					Message: fmt.Sprintf("The command %q has no handler", id),
-					Fix:     fmt.Sprintf("Call commands.register(%q, { run }) in activate, or remove the command", id)})
+			for _, v := range [][2]string{{"command", "commands.register(%q, { run })"}, {"view", "views.register(%q, { items })"}} {
+				for _, id := range x.missing(v[0]) {
+					r.Problems = append(r.Problems, problem{Code: v[0], File: extbridge.ManifestName, Line: 1, Column: 1,
+						Message: fmt.Sprintf("The %s %q has no handler", v[0], id),
+						Fix:     fmt.Sprintf("Call "+v[1]+" in activate, or remove the %s", id, v[0])})
+				}
 			}
 		}
 	}
@@ -271,7 +273,7 @@ func (m *machine) runTest(i int) error {
 	err := m.guard(func() error {
 		v, err := m.function(m.testing, "start")(i)
 		if err == nil {
-			m.settle(v, func(err error) { result <- err })
+			m.settle(v, func(_ json.RawMessage, err error) { result <- err })
 		}
 		return err
 	})

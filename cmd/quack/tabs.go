@@ -167,7 +167,7 @@ func tabContains(b box, x, y int) bool {
 // A file from a commit has its own tab while it fills the editor. No tab in
 // the strip is selected or in front then.
 func (a *app) fileTabSelected() bool {
-	return a.mergeTabOpen() || a.syncUI.editor == nil && (a.inspection() == nil && a.review == nil || a.showingKept())
+	return a.page() == nil && (a.mergeTabOpen() || a.syncUI.editor == nil && (a.inspection() == nil && a.review == nil || a.showingKept()))
 }
 
 func (a *app) tabAt(x, y int) (tabArea, bool) {

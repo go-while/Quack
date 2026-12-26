@@ -62,6 +62,40 @@ const commands = {
   },
 }
 
+const providers = new Map()
+const views = {
+  register(id, provider) {
+    need(typeof id === "string" && native.declaredView(id), `Declare the view "${id}" in quack.json`)
+    need(provider && typeof provider.items === "function", `The view "${id}" needs an items function`)
+    need(!providers.has(id), `The view "${id}" already has a provider`)
+    providers.set(id, provider)
+    return new Disposable(() => providers.delete(id))
+  },
+  async refresh(id) {
+    need(typeof id === "string" && native.declaredView(id), `Declare the view "${id}" in quack.json`)
+    await call("views.refresh", { view: id })
+  },
+}
+
+// Copy what the row needs, and fail here, where the message helps the author.
+const icons = ["branch", "check", "clock", "close", "commit", "dot", "download", "file", "folder", "info", "merge", "pencil", "plus", "search", "tag", "upload", "warning"]
+const colors = ["blue", "dim", "green", "purple", "red", "yellow"]
+const rows = list => {
+  need(Array.isArray(list), "items must return an array")
+  if (list.length > 1000) throw new QuackError("TooLarge", "A list can have at most 1,000 items")
+  const seen = new Set()
+  return list.map(v => {
+    need(v && typeof v.id === "string" && v.id !== "" && v.id.length <= 200, "Every item needs an id of 1 to 200 characters")
+    need(!seen.has(v.id), `Two items have the id "${v.id}"`)
+    seen.add(v.id)
+    need(v.icon === undefined || icons.includes(v.icon), `There is no icon "${v.icon}". Use one of: ${icons.join(", ")}`)
+    need(v.color === undefined || colors.includes(v.color), `There is no color "${v.color}". Use one of: ${colors.join(", ")}`)
+    const menu = (v.menu || []).map(m => ({ id: String(m.id), label: String(m.label) }))
+    need(menu.length <= 20, "A menu can have at most 20 entries")
+    return { id: v.id, label: String(v.label), note: v.note === undefined ? "" : String(v.note), icon: v.icon, color: v.color, expandable: !!v.expandable, menu }
+  })
+}
+
 const listeners = { change: new Set(), save: new Set(), activate: new Set() }
 const listen = name => f => {
   need(typeof f === "function", "Pass a function")
@@ -103,7 +137,15 @@ const storage = {
   remove: key => call("storage.remove", { key }),
 }
 
-const ui = { notify: (text, level = "info") => call("ui.notify", { text: String(text), level }) }
+const ui = {
+  notify: (text, level = "info") => call("ui.notify", { text: String(text), level }),
+  async setStatus(status) {
+    if (!status) return call("ui.setStatus", { text: "" })
+    const { text, command = "" } = status
+    need(command === "" || native.declared(command), `Declare the command "${command}" in quack.json`)
+    return call("ui.setStatus", { text: String(text), command })
+  },
+}
 
 const show = v => {
   if (typeof v === "string") return v
@@ -140,20 +182,36 @@ function context(id, signal) {
       return s === null ? undefined : s
     },
     open: (path, position) => own("project.open", { path, position }),
+    showPage: page => own("ui.showPage", { title: String(page.title), markdown: String(page.markdown) }),
+    async showView(id) {
+      need(typeof id === "string" && native.declaredView(id), `Declare the view "${id}" in quack.json`)
+      await own("ui.showView", { view: id })
+    },
   }
 }
 
 return {
-  modules: { quack: { commands, documents, project, http, storage, ui, QuackError } },
+  modules: { quack: { commands, views, documents, project, http, storage, ui, QuackError } },
   globals,
-  missing: ids => ids.filter(id => !handlers.has(id)),
+  missing: (kind, ids) => ids.filter(id => !(kind === "command" ? handlers : providers).has(id)),
   abort(id) { const s = running.get(id); if (s) s._abort() },
-  async run(id, command) {
-    const handler = handlers.get(command)
-    if (!handler) throw new QuackError("NotFound", `The extension has no handler for "${command}"`)
+  async run(id, method, text) {
+    const q = JSON.parse(text)
+    const handler = method === "run" ? handlers.get(q.command) : providers.get(q.view)
+    if (!handler) throw new QuackError("NotFound", `The extension has no handler for "${q.command || q.view}"`)
     const signal = new AbortSignal()
     running.set(id, signal)
-    try { await handler.run(context(id, signal)) } finally { running.delete(id); signal._abort() }
+    try {
+      switch (method) {
+        case "run": await handler.run(context(id, signal)); break
+        case "items": return JSON.stringify(rows(await handler.items({ signal }, q.item)))
+        case "open": if (handler.open) await handler.open(context(id, signal), q.item); break
+        case "action":
+          if (!handler.action) throw new QuackError("NotFound", `The view "${q.view}" has no action function`)
+          await handler.action(context(id, signal), q.item, q.action)
+      }
+      return ""
+    } finally { running.delete(id); signal._abort() }
   },
   event(name, data) {
     for (const f of listeners[name]) {
