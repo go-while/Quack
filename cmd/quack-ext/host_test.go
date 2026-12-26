@@ -529,6 +529,23 @@ func TestTemplate(t *testing.T) {
 	}
 }
 
+// A shell in a linked folder says so in PWD.
+func TestLinkedFolder(t *testing.T) {
+	base := t.TempDir()
+	must(t, create(filepath.Join(base, "real/ext")))
+	link := filepath.Join(base, "link")
+	if err := os.Symlink(filepath.Join(base, "real"), link); err != nil {
+		t.Skip(err)
+	}
+	t.Chdir(filepath.Join(link, "ext"))
+	if r := check("."); len(r.Problems) != 0 {
+		t.Fatal(r.Problems)
+	}
+	if tests := runTests("."); tests.print(io.Discard, false) != 0 {
+		t.Fatal(tests.Problems)
+	}
+}
+
 // extensions/test uses all of the API, so this also runs the fake editor.
 func TestAPIExtension(t *testing.T) {
 	const dir = "../../extensions/test"

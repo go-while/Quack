@@ -54,11 +54,12 @@ func (e buildError) Error() string {
 // Bundle an extension into one CommonJS file. Only files inside its folder and
 // Quack's own modules can be imported.
 func compile(dir, entry string) ([]byte, error) {
-	root, err := filepath.EvalSymlinks(dir)
+	// First make it absolute, since the current folder can be behind a link.
+	root, err := filepath.Abs(dir)
 	if err != nil {
 		return nil, err
 	}
-	if root, err = filepath.Abs(root); err != nil {
+	if root, err = filepath.EvalSymlinks(root); err != nil {
 		return nil, err
 	}
 	inside := func(path string) bool {
