@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/netip"
 	"net/url"
 	"slices"
 	"strings"
@@ -169,8 +170,50 @@ func (a *app) setUpstream(s syncSnapshot, name, ref string) {
 	}, nil)
 }
 
+func isHelperName(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '+' || c == '-' || c == '.') {
+			return false
+		}
+	}
+	return true
+}
+
+func hasRemoteHelper(addr string) bool {
+	i := strings.Index(addr, "::")
+	if i < 0 {
+		return false
+	}
+	if j := strings.Index(addr, "://"); j >= 0 && j < i {
+		return false
+	}
+	if isHelperName(addr[:i]) {
+		return true
+	}
+	if strings.Contains(addr[:i], "/") {
+		return false
+	}
+	rest := addr
+	if user, after, ok := strings.Cut(rest, "@"); ok && !strings.ContainsAny(user, ":/") {
+		rest = after
+	}
+	if !strings.HasPrefix(rest, "[") {
+		return true
+	}
+	host, path, ok := strings.Cut(rest[1:], "]:")
+	if !ok || path == "" {
+		return true
+	}
+	ip, err := netip.ParseAddr(host)
+	return err != nil || !ip.Is6()
+}
+
 func checkRemoteURL(addr string) error {
-	if addr == "" || strings.HasPrefix(addr, "-") || strings.ContainsAny(addr, "\r\n") || strings.Contains(addr, "::") && !strings.Contains(addr, "[") {
+	if addr == "" || strings.HasPrefix(addr, "-") || strings.ContainsAny(addr, "\r\n") || hasRemoteHelper(addr) {
 		return errors.New("Invalid remote address")
 	}
 	if strings.Contains(addr, "://") {

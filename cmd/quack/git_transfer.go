@@ -203,7 +203,7 @@ func transferProgress(ctx context.Context, s syncSnapshot, remote string, prompt
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
-	cmd := gitCommand(ctx, s.Root, args...)
+	cmd := gitCommand(ctx, s.Root, append([]string{"-c", "protocol.ext.allow=never"}, args...)...)
 	exe, e := os.Executable()
 	if e != nil {
 		return "", e

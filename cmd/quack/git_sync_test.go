@@ -96,12 +96,32 @@ func TestSyncBranchProtection(t *testing.T) {
 	if branchCheck(context.Background(), s, "draft", s.Head) == nil {
 		t.Fatal("moved branch accepted")
 	}
-	for _, addr := range []string{"-o", "ext::bad", "https://user:token@example.org/repo", "https://example.org/repo?secret=token"} {
+	for _, addr := range []string{
+		"-o",
+		"ext::bad",
+		"ext::sh -c echo[0]",
+		"foo::bar[0]",
+		"ext::https://example.org/repo",
+		"ext::[::1]:repo",
+		"[ext::bad]:repo",
+		"https://user:token@example.org/repo",
+		"https://example.org/repo?secret=token",
+	} {
 		if checkRemoteURL(addr) == nil {
 			t.Fatal(addr)
 		}
 	}
-	for _, addr := range []string{"git@example.org:repo", "ssh://git@example.org/repo", "https://example.org/repo"} {
+	for _, addr := range []string{
+		"git@example.org:repo",
+		"git@[::1]:repo",
+		"[2001:db8::1]:org/repo.git",
+		"./repos/[archive]::backup.git",
+		"./[archive]/release::notes.git",
+		"ssh://git@[2001:db8::1]:2222/repo",
+		"https://[::1]/repo",
+		"ssh://git@example.org/repo",
+		"https://example.org/repo",
+	} {
 		must(t, checkRemoteURL(addr))
 	}
 }

@@ -87,3 +87,27 @@ func TestSyncTransferProgress(t *testing.T) {
 		t.Fatal("unbounded output")
 	}
 }
+
+func TestSyncTransferRespectsProtocolSettings(t *testing.T) {
+	root, run := syncFixture(t)
+	s := snapshotFor(t, root)
+	ctx := context.Background()
+	t.Run("narrow env", func(t *testing.T) {
+		t.Setenv("GIT_ALLOW_PROTOCOL", "https:ssh")
+		if _, err := transfer(ctx, s, "origin", nil, "ls-remote", "--", "origin"); err == nil {
+			t.Fatal("ignored inherited GIT_ALLOW_PROTOCOL")
+		}
+	})
+	t.Run("empty env", func(t *testing.T) {
+		t.Setenv("GIT_ALLOW_PROTOCOL", "")
+		if _, err := transfer(ctx, s, "origin", nil, "ls-remote", "--", "origin"); err == nil {
+			t.Fatal("ignored empty GIT_ALLOW_PROTOCOL")
+		}
+	})
+	t.Run("config", func(t *testing.T) {
+		run("config", "protocol.file.allow", "never")
+		if _, err := transfer(ctx, s, "origin", nil, "ls-remote", "--", "origin"); err == nil {
+			t.Fatal("ignored protocol.file.allow=never")
+		}
+	})
+}
