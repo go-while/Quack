@@ -1,0 +1,9 @@
+{
+  "private": true,
+  "scripts": {
+    "types": "tsc -p test && tsc -p test/tsconfig.template.json"
+  },
+  "devDependencies": {
+    "typescript": "^7.1.2"
+  }
+}

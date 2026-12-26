@@ -137,9 +137,9 @@ rg '^func Test' cmd/quack/clipboard_test.go
 | Messages, manifest, permissions | `internal/extbridge/` is shared by both programs. |
 | Host | `cmd/quack-ext/host.go` serves a window and loads extensions. `machine.go` runs one JavaScript engine on one goroutine, with limits on time and memory. `services.go` answers requests, project files and storage without the editor. `compile.go` bundles TypeScript in a separate process, and `cachedBundle` keeps the result. |
 | Logins | `cmd/quack-ext/accounts.go`. **Nothing in Quack or the host knows a service such as GitHub.** `quack.json` describes it. Only `accountStore` sees tokens. `resolve` finds the token of the chosen login and checks its owner, without a fallback. `sameSite` keeps Git's login for one site from going to another. `accountRequest` decides what may carry it, and every write goes through `host.confirm`. |
-| Issues & Pull Requests | `extensions/issues/` uses only the public API and is not in any binary. `TestIssuesExtension` checks it against changes of the API. A service is one `Provider` in `src/providers/`. |
+| Extensions | None are here. Examples and a starter are in [quack-ext-template](https://github.com/QuackEditor/quack-ext-template), and issues and pull requests in [quack-ext-issues](https://github.com/QuackEditor/quack-ext-issues). After a change of the API, run `quack-ext types .` in both. |
 | Public API | `runtime.js` implements what `extensions/sdk/quack.d.ts` declares. `TestTypesMatchRuntime` compares them. A new function needs both, a permission in `machine.allowed`, a fake in `testing.js` and an answer in `extensionClient.handle` or `services.go`. |
-| Examples | `extensions/examples/`. `TestExampleExtensions` checks and tests them. |
+| Check of the API | `extensions/test/` is an extension that uses every function. `TestAPIExtension` runs it and fails if it leaves one out. `make types` checks its types and those of the template with TypeScript, installed by bun in `extensions/`. CI runs both. |
 | Author tools | `cmd/quack-ext/tools.go` has `new`, `check`, `test` and `types`. `extensions/sdk/template/` is what `new` writes, with the instructions for AI agents in `AGENTS.md`. |
 
 ## Git

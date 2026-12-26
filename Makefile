@@ -42,9 +42,13 @@ quack: $(wildcard internal/lspbridge/*.go internal/extbridge/*.go cmd/quack/*.go
 	go build $(SDL3_FLAGS) -trimpath -ldflags="-s -w -X main.appVersion=$(VERSION)" -o quack ./cmd/quack
 	-@./quack -restart
 
-.PHONY: install-desktop test
+.PHONY: install-desktop test types
 install-desktop: quack
 	./quack -install-desktop
+
+# Check the types of extensions with TypeScript. This needs bun.
+types:
+	cd extensions && bun install --frozen-lockfile && bun run types
 
 # Split cmd/quack's tests between processes. Go cannot tell which files those
 # read, so do not cache the result. An empty value uses one process.

@@ -144,22 +144,24 @@ func check(dir string) *report {
 }
 
 func findTypeScript(dir string) string {
-	name := "tsc"
+	names := []string{"tsc"}
 	if runtime.GOOS == "windows" {
-		name = "tsc.cmd"
+		names = []string{"tsc.exe", "tsc.cmd"} // from bun and from npm
 	}
 	dir, err := filepath.Abs(dir)
 	for err == nil {
-		path := filepath.Join(dir, "node_modules", ".bin", name)
-		if _, err := os.Stat(path); err == nil {
-			return path
+		for _, name := range names {
+			path := filepath.Join(dir, "node_modules", ".bin", name)
+			if _, err := os.Stat(path); err == nil {
+				return path
+			}
 		}
 		if filepath.Dir(dir) == dir {
 			break
 		}
 		dir = filepath.Dir(dir)
 	}
-	path, _ := exec.LookPath(name)
+	path, _ := exec.LookPath("tsc")
 	return path
 }
 
@@ -214,6 +216,11 @@ func runTests(dir string) *report {
 		}
 		if d.IsDir() && path != dir && (d.Name() == "node_modules" || strings.HasPrefix(d.Name(), ".")) {
 			return fs.SkipDir
+		}
+		if d.IsDir() && path != dir {
+			if _, err := os.Stat(filepath.Join(path, extbridge.ManifestName)); err == nil {
+				return fs.SkipDir // another extension, such as an example
+			}
 		}
 		if !d.IsDir() && strings.HasSuffix(d.Name(), ".test.ts") {
 			rel, err := filepath.Rel(dir, path)

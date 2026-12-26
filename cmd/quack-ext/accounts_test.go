@@ -323,17 +323,6 @@ func TestAccountManifest(t *testing.T) {
 }
 
 // The extension in this repository uses all of it.
-func TestIssuesExtension(t *testing.T) {
-	const dir = "../../extensions/issues"
-	if r := check(dir); len(r.Problems) != 0 {
-		t.Fatal(r.Problems)
-	}
-	var out strings.Builder
-	if runTests(dir).print(&out, false) != 0 {
-		t.Fatal(out.String())
-	}
-}
-
 func TestForget(t *testing.T) {
 	home := accountHome(t, true)
 	accountServer(t)
@@ -356,23 +345,6 @@ func TestForget(t *testing.T) {
 	for _, id := range []string{"", "..", "../a.b", "A.b"} {
 		if forget(id) == nil {
 			t.Error("accepted ", id)
-		}
-	}
-}
-
-func TestExampleExtensions(t *testing.T) {
-	dirs, err := filepath.Glob("../../extensions/examples/*/quack.json")
-	if err != nil || len(dirs) < 3 {
-		t.Fatal(dirs, err)
-	}
-	for _, path := range dirs {
-		dir := filepath.Dir(path)
-		if r := check(dir); len(r.Problems) != 0 {
-			t.Error(dir, r.Problems)
-		}
-		var out strings.Builder
-		if runTests(dir).print(&out, false) != 0 {
-			t.Error(dir, out.String())
 		}
 	}
 }

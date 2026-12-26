@@ -58,7 +58,7 @@ A login from Git may lack the rights that a service wants for its API. `git push
 
 ### Issues & Pull Requests
 
-[This extension](../extensions/issues/README.md) is in Quack's source, but not part of the program. To use it, clone Quack and load the folder `extensions/issues`. It lists issues and pull requests from GitHub and GitLab, shows checks, checks out pull requests and creates them.
+[This extension](https://github.com/QuackEditor/quack-ext-issues) has its own repository. Install it from `https://github.com/QuackEditor/quack-ext-issues.git`. It lists issues and pull requests from GitHub and GitLab, shows checks, checks out pull requests and creates them.
 
 **Only allow extensions you trust.** They run in a separate process and can only use what Quack offers them, but that is not a sandbox of the operating system.
 
@@ -72,7 +72,7 @@ quack-ext test my-extension
 
 `quack-ext` comes with Quack, beside `quack`. On a Mac it is in `/Applications/Quack.app/Contents/MacOS`, and the deb and rpm packages put it in `/usr/lib/quack`. `new` writes a working extension with types, a test and an `AGENTS.md` for AI agents. `check` builds it, compares it with `quack.json` and checks the types if TypeScript is installed. `test` runs `*.test.ts` files against a fake editor, without opening a window. Add `--json` for output that is easy to parse.
 
-There are more [examples](../extensions/examples/README.md), each with tests.
+You can also start from the [template repository](https://github.com/QuackEditor/quack-ext-template). It has more [examples](https://github.com/QuackEditor/quack-ext-template#examples), each with tests.
 
 The [types](../extensions/sdk/quack.d.ts) document every function with its limits, errors and an example. After an update of Quack, `quack-ext types my-extension` writes the new types.
 
@@ -125,7 +125,7 @@ const { code, output } = await ctx.exec("check")
 await ui.setProblems(parse(output))
 ```
 
-`ctx.exec` runs a program in the project's folder and returns its exit code and output. `ui.setProblems` lists errors in the Problems panel, where a click goes to the place. Each list replaces the extension's last one. Problems of language servers stay. See the [TypeScript Check](../extensions/examples/typescript-check/src/main.ts) and [Build](../extensions/examples/build/src/main.ts) examples.
+`ctx.exec` runs a program in the project's folder and returns its exit code and output. `ui.setProblems` lists errors in the Problems panel, where a click goes to the place. Each list replaces the extension's last one. Problems of language servers stay. See the [TypeScript Check](https://github.com/QuackEditor/quack-ext-template/blob/main/examples/typescript-check/src/main.ts) and [Build](https://github.com/QuackEditor/quack-ext-template/blob/main/examples/build/src/main.ts) examples.
 
 - The extension chooses a program by name and can't change its arguments. The user sees the whole command, and Quack asks again if it changes.
 - With `customPrograms`, Quack asks for the command the first time and shows what will run. It keeps the command for the project outside of the project's folder, and the extension can't read or change it. **Extensions: Change Project Commands** changes or forgets it.

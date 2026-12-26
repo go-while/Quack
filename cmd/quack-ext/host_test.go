@@ -509,6 +509,11 @@ func TestTemplate(t *testing.T) {
 	if tests.print(io.Discard, false) != 0 || len(tests.Tests) != 3 {
 		t.Fatalf("%+v", tests)
 	}
+	nested := filepath.Join(dir, "examples/other")
+	must(t, create(nested))
+	if tests := runTests(dir); len(tests.Tests) != 3 {
+		t.Fatal("ran the tests of another extension", len(tests.Tests))
+	}
 	must(t, os.WriteFile(filepath.Join(dir, "src/bad.test.ts"), []byte("import {test,run,assert,editor} from 'quack/test'\ntest('bad', async () => {\n  await run('count')\n  assert.equal(editor.notices.length, 5)\n})"), 0o600))
 	tests = runTests(dir)
 	last := tests.Tests[0]
@@ -522,6 +527,36 @@ func TestTemplate(t *testing.T) {
 	if r := check(dir); len(r.Problems) != 1 || r.Problems[0].Code != "command" {
 		t.Fatal(r.Problems)
 	}
+}
+
+// extensions/test uses all of the API, so this also runs the fake editor.
+func TestAPIExtension(t *testing.T) {
+	const dir = "../../extensions/test"
+	if r := check(dir); len(r.Problems) != 0 {
+		t.Fatal(r.Problems)
+	}
+	var out strings.Builder
+	if runTests(dir).print(&out, false) != 0 {
+		t.Fatal(out.String())
+	}
+	types, err := sdk.Types.ReadFile("quack.d.ts")
+	must(t, err)
+	public, fake, _ := strings.Cut(string(types), `declare module "quack/test"`)
+	used := func(file, text string, members *regexp.Regexp, before string) {
+		b, err := os.ReadFile(filepath.Join(dir, "src", file))
+		must(t, err)
+		for _, m := range members.FindAllStringSubmatch(text, -1) {
+			if !regexp.MustCompile(before + m[1] + `\b`).Match(b) {
+				t.Errorf("%s doesn't use %s", file, m[1])
+			}
+		}
+	}
+	_, ctx, _ := strings.Cut(public, "interface CommandContext {")
+	ctx, _, _ = strings.Cut(ctx, "\n  }")
+	_, editor, _ := strings.Cut(fake, "const editor: {")
+	used("main.ts", ctx, regexp.MustCompile(`(?m)^    (?:readonly )?(\w+)[<(:]`), `ctx\.`)
+	used("main.ts", public, regexp.MustCompile(`(?m)^    (?:function|const) (\w+)`), `\.`)
+	used("main.test.ts", editor, regexp.MustCompile(`(?m)^    (?:readonly )?(\w+)[<(:]`), `editor\.`)
 }
 
 // Every function in quack.d.ts exists in the runtime, and the other way around.

@@ -5,3 +5,4 @@
 /docs/quack.webp
 *.mp4
 /.sdl3/
+/extensions/node_modules/
