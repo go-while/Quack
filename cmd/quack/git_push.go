@@ -174,10 +174,9 @@ func (a *app) showPush(p pushReview) {
 	fetch := choice(iconDownload, "Fetch "+t.Remote, func() { a.fetchSync(s, []string{t.Remote}, false, nil) })
 	run := func() {
 		prompts := make(chan authPrompt, 1)
-		a.syncUI.prompts = prompts
-		p.progress = make(chan string, 1)
-		a.syncUI.progress = p.progress
-		a.syncChange(s, label, false, func(ctx context.Context) error { return p.send(ctx, prompts) }, func(err error) {
+		job := p
+		job.progress = make(chan string, 1)
+		a.syncTransfer(s, label, prompts, job.progress, func(ctx context.Context) error { return job.send(ctx, prompts) }, func(err error) {
 			if err != nil {
 				items := []menuAction{closeChoice()}
 				if r, e := readReceipt(s); e == nil && r != nil {

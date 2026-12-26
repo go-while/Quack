@@ -242,6 +242,13 @@ func transferProgress(ctx context.Context, s syncSnapshot, remote string, prompt
 	return string(out), nil
 }
 
+// A refused transfer must leave the running job's prompts and progress connected.
+func (a *app) syncTransfer(s syncSnapshot, label string, prompts chan authPrompt, progress chan string, work func(context.Context) error, finish func(error)) {
+	if a.syncChange(s, label, false, work, finish) {
+		a.syncUI.prompts, a.syncUI.progress = prompts, progress
+	}
+}
+
 func (a *app) fetchSync(s syncSnapshot, names []string, background bool, done func()) {
 	u := &a.syncUI
 	if len(names) == 0 {
@@ -251,14 +258,12 @@ func (a *app) fetchSync(s syncSnapshot, names []string, background bool, done fu
 	var prompts chan authPrompt
 	if !background {
 		prompts = make(chan authPrompt, 1)
-		u.prompts = prompts
 	}
 	interval := time.Duration(clamp(a.prefs.FetchMinutes, 1, 120)) * time.Minute
 	progress := make(chan string, 1)
-	u.progress = progress
 	success := []string{}
 	var failures []error
-	a.syncChange(s, "Fetching "+strings.Join(names, ", "), false, func(ctx context.Context) error {
+	a.syncTransfer(s, "Fetching "+strings.Join(names, ", "), prompts, progress, func(ctx context.Context) error {
 		for _, r := range names {
 			if ctx.Err() != nil {
 				return ctx.Err()
