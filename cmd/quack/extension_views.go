@@ -325,7 +325,7 @@ func (a *app) resolveView(installed []*installedExtension) {
 		return
 	}
 	for _, x := range installed {
-		if view, ok := x.Views[v.id]; ok && x.ID == v.extension && a.Extensions[x.ID] == x.Permissions.Digest() {
+		if view, ok := x.Views[v.id]; ok && x.ID == v.extension && a.extensionAllowed(x) {
 			restored := v.ext == nil
 			v.ext, v.title = x, view.Title
 			if restored {

@@ -333,3 +333,61 @@ func TestIssuesExtension(t *testing.T) {
 		t.Fatal(out.String())
 	}
 }
+
+func TestForget(t *testing.T) {
+	home := accountHome(t, true)
+	accountServer(t)
+	w := openAccounts(t)
+	if _, got := w.answer("in", 2, "ada-secret"); !strings.Contains(got, "ada") {
+		t.Fatal(got)
+	}
+	file := filepath.Join(home, ".git-credentials")
+	if b, _ := os.ReadFile(file); !strings.Contains(string(b), "ada-secret") {
+		t.Fatalf("not kept: %s", b)
+	}
+	const id = "test.ext"
+	must(t, forget(id))
+	if b, _ := os.ReadFile(file); strings.Contains(string(b), "ada-secret") {
+		t.Fatalf("still kept: %s", b)
+	}
+	if _, got := openHostAgain(t, w).answer("go"); !strings.HasPrefix(got, "null\nSignedOut\n") {
+		t.Fatal(got)
+	}
+	for _, id := range []string{"", "..", "../a.b", "A.b"} {
+		if forget(id) == nil {
+			t.Error("accepted ", id)
+		}
+	}
+}
+
+func TestExampleExtensions(t *testing.T) {
+	dirs, err := filepath.Glob("../../extensions/examples/*/quack.json")
+	if err != nil || len(dirs) < 3 {
+		t.Fatal(dirs, err)
+	}
+	for _, path := range dirs {
+		dir := filepath.Dir(path)
+		if r := check(dir); len(r.Problems) != 0 {
+			t.Error(dir, r.Problems)
+		}
+		var out strings.Builder
+		if runTests(dir).print(&out, false) != 0 {
+			t.Error(dir, out.String())
+		}
+	}
+}
+
+// Another window can update an extension after this one asked the user.
+func TestChangedPermissions(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "x")
+	must(t, create(dir))
+	m, err := extbridge.ReadManifest(dir)
+	must(t, err)
+	h := newHost(io.Discard)
+	x := newMachine(nil, "project", nil, func(string, string) {})
+	defer x.stop()
+	err = h.load(x, m.ID, extbridge.Run{Dir: dir, Allowed: "other"})
+	if err == nil || !strings.Contains(err.Error(), "other permissions") {
+		t.Fatal(err)
+	}
+}

@@ -82,6 +82,7 @@ const (
 type Run struct {
 	Dir     string `json:"dir"`
 	Root    string `json:"root"`
+	Allowed string `json:"allowed,omitempty"` // digest of the rights that the user agreed to
 	Command string `json:"command,omitempty"`
 	View    string `json:"view,omitempty"`
 	Item    string `json:"item,omitempty"` // or the parent of the items to list

@@ -1,0 +1,17 @@
+{
+  "$schema": "../../sdk/manifest.schema.json",
+  "id": "example.headings",
+  "name": "Headings",
+  "version": "1.0.0",
+  "description": "The headings of the current Markdown document in the sidebar.",
+  "api": 1,
+  "main": "src/main.ts",
+  "views": {
+    "list": {
+      "title": "Headings"
+    }
+  },
+  "permissions": {
+    "documents": "read"
+  }
+}

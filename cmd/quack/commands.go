@@ -145,6 +145,8 @@ const (
 	mergeResolve
 	mergeUndo
 	loadExtension
+	installExtension
+	finishInstall
 	manageExtensions
 	reloadExtensions
 	cancelExtensions

@@ -488,7 +488,7 @@ func TestExtensionSettings(t *testing.T) {
 	if a.Extensions["test.ext"] != "" {
 		t.Fatal("still allowed")
 	}
-	press(firstInstalled + 3)
+	press(firstInstalled + extensionControls + removeControl)
 	waitExtensions(t, a, "the removal", func() bool { return a.extensions.scanning == nil })
 	if len(a.extensions.installed) != 1 || a.settings == nil {
 		t.Fatal("still loaded")

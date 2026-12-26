@@ -1,0 +1,17 @@
+{
+  "$schema": "../../sdk/manifest.schema.json",
+  "id": "example.sort-lines",
+  "name": "Sort Lines",
+  "version": "1.0.0",
+  "description": "Sorts the selected lines, or the whole document.",
+  "api": 1,
+  "main": "src/main.ts",
+  "commands": {
+    "sort": {
+      "title": "Sort Lines"
+    }
+  },
+  "permissions": {
+    "documents": "edit"
+  }
+}

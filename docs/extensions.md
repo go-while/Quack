@@ -1,18 +1,32 @@
 # Extensions
 
-Extensions add commands, sidebar views and pages to Quack. They are written in TypeScript and need no Node.js to build or run. **This is an early version**, and there is no installer.
+Extensions add commands, sidebar views and pages to Quack. They are written in TypeScript and need no Node.js to build or run. **This is an early version**, and the API can still change.
 
 Quack never waits for an extension. It reads their manifests after the first frame and starts one when you run its command or open its view. Opening, editing and saving files don't involve extensions.
 
 ## Use an extension
 
-Open the command palette and choose **Extensions: Load Folder**, then enter the path of the extension. You can also put extensions in the `extensions` folder beside `settings.json`. Their commands appear in the palette under the extension's name. You can give them shortcuts in Settings.
+Open the command palette and choose **Extensions: Install from Git**, then enter the address of a repository, such as `https://example.com/name/extension.git` or `git@example.com:name/extension.git`. Quack downloads and builds the extension, then shows where it comes from and what it can do. Nothing is installed until you agree. The commands appear in the palette under the extension's name. You can give them shortcuts in Settings.
 
 The first time you use an extension in a project, Quack shows what the extension can do and asks you to allow it. It asks again if an update wants more. Extensions don't work in SSH projects.
 
-After changing an extension, choose **Extensions: Reload**. To stop a command, choose **Extensions: Cancel Running Commands**.
+After changing an extension's files, choose **Extensions: Reload**. To stop a command, choose **Extensions: Cancel Running Commands**.
 
-**Settings > Extensions** lists the installed extensions with their permissions and any problems. You can allow or stop an extension in the current project there, after Quack shows everything it asks for, and unload a folder. Unloading keeps the files.
+**Settings > Extensions** lists the installed extensions with their permissions and any problems. You can allow or stop an extension in the current project there, after Quack shows everything it asks for.
+
+### Install, update and uninstall
+
+- **Install** copies the latest commit of the repository's default branch. The copy stays at that commit, and Quack never updates an extension by itself.
+- **Update** in **Settings > Extensions** looks for a newer commit and shows the new version and any new permissions. If you go on working during the download, Quack doesn't interrupt you. Choose **Extensions: Finish Installing** when you are ready.
+- **Uninstall** removes the files, the extension's stored data and its logins.
+
+To stop a download, choose **Extensions: Cancel Running Commands**.
+
+You need Git. For a private repository, it uses your credential helper or SSH key, and Quack doesn't ask for a password. An extension can't contain links or submodules, and nothing in the repository runs while installing. `quack.json` must be at the top of the repository, which can have at most 2,000 files and 10 MiB. The server must support shallow clones, as the usual Git services do.
+
+If another extension with the same ID comes from a different address, uninstall the old one first. It doesn't get its permissions or logins.
+
+To use an extension from a folder instead, choose **Extensions: Load Folder**, or put it in the `extensions` folder beside `settings.json`. **Unload** keeps the files.
 
 ### Views and pages
 
@@ -44,7 +58,7 @@ A login from Git may lack the rights that a service wants for its API. `git push
 
 ### Issues & Pull Requests
 
-[This extension](../extensions/issues/README.md) is in Quack's source, but not part of the program. It lists issues and pull requests from GitHub and GitLab, shows checks, checks out pull requests and creates them.
+[This extension](../extensions/issues/README.md) is in Quack's source, but not part of the program. To use it, clone Quack and load the folder `extensions/issues`. It lists issues and pull requests from GitHub and GitLab, shows checks, checks out pull requests and creates them.
 
 **Only allow extensions you trust.** They run in a separate process and can only use what Quack offers them, but that is not a sandbox of the operating system.
 
@@ -56,7 +70,9 @@ quack-ext check my-extension
 quack-ext test my-extension
 ```
 
-`new` writes a working extension with types, a test and an `AGENTS.md` for AI agents. `check` builds it, compares it with `quack.json` and checks the types if TypeScript is installed. `test` runs `*.test.ts` files against a fake editor, without opening a window. Add `--json` for output that is easy to parse.
+`quack-ext` comes with Quack, beside `quack`. On a Mac it is in `/Applications/Quack.app/Contents/MacOS`, and the deb and rpm packages put it in `/usr/lib/quack`. `new` writes a working extension with types, a test and an `AGENTS.md` for AI agents. `check` builds it, compares it with `quack.json` and checks the types if TypeScript is installed. `test` runs `*.test.ts` files against a fake editor, without opening a window. Add `--json` for output that is easy to parse.
+
+There are more [examples](../extensions/examples/README.md), each with tests.
 
 The [types](../extensions/sdk/quack.d.ts) document every function with its limits, errors and an example. After an update of Quack, `quack-ext types my-extension` writes the new types.
 
@@ -123,3 +139,15 @@ await ctx.send("https://api.example.com/items", { account: "example", summary: "
 Add `"refreshOnFocus": true` to a view to ask for its items again when the window gets the focus, at most once a minute.
 
 An extension is stopped when its code runs for over a second without a break. All extensions of a window stop when they use over 256 MiB of memory together. After three crashes, an extension stays off until you reload.
+
+### Publish an extension
+
+Push the folder to a Git repository, with `quack.json` at its top, and share its address. Users get the latest commit of the default branch, so keep unfinished work on another branch. There is no registry.
+
+Before you publish a change:
+
+1. Run `quack-ext check .` and `quack-ext test .`.
+2. Raise `version` in `quack.json`. Quack shows it when a user updates.
+3. Leave out `node_modules`, since Quack never uses it. `.quack` only holds types for your editor.
+
+Users have to allow the extension again if it asks for other permissions. Keep `id` and the repository's address, because an extension with another one starts without its permissions and logins.

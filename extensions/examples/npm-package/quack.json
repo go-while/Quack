@@ -1,0 +1,19 @@
+{
+  "$schema": "../../sdk/manifest.schema.json",
+  "id": "example.npm-package",
+  "name": "npm Package",
+  "version": "1.0.0",
+  "description": "Looks up the latest version of a package.",
+  "api": 1,
+  "main": "src/main.ts",
+  "commands": {
+    "show": {
+      "title": "Show Package"
+    }
+  },
+  "permissions": {
+    "hosts": [
+      "registry.npmjs.org"
+    ]
+  }
+}

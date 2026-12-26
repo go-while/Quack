@@ -177,6 +177,10 @@ func (h *host) load(x *machine, ext string, q extbridge.Run) error {
 	if m.ID != ext {
 		return fmt.Errorf("%s now has the id %s", q.Dir, m.ID)
 	}
+	// Another window can update it after this one asked the user.
+	if q.Allowed != "" && q.Allowed != m.Permissions.Digest() {
+		return errors.New("The extension wants other permissions now. Choose Extensions: Reload")
+	}
 	bundle, err := cachedBundle(x.ctx, q.Dir, m)
 	if err != nil {
 		return err

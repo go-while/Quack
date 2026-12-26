@@ -123,7 +123,8 @@ rg '^func Test' cmd/quack/clipboard_test.go
 
 | Task | Owner and handoff |
 |---|---|
-| Installed extensions, commands, approval | `extensions.go` `scanExtensions` reads the manifests after the first frame. `extensionPalette` lists the commands. `newKeymap` adds them to the shortcuts by name. `extension_settings.go` draws Settings > Extensions. `startExtension` asks once per project with `askMenu`, which wraps long lines, and stores `Permissions.Digest` in `session.Extensions`. |
+| Installed extensions, commands, approval | `extensions.go` `scanExtensions` reads the manifests after the first frame. `extensionPalette` lists the commands. `newKeymap` adds them to the shortcuts by name. `extension_settings.go` draws Settings > Extensions. `startExtension` asks once per project with `askMenu`, which wraps long lines, and stores `grant` in `session.Extensions`, which includes the address of an extension from Git. The host refuses a manifest with other permissions than the user saw. |
+| Install, update, uninstall | `extension_install.go`. `fetchPackage` runs in a worker and clones without a checkout, so nothing of the repository can run. `listPackage` checks the names, kinds and sizes, and `writePackage` writes the files. `packageFetched` asks only if the user is still waiting. `install` swaps the folders and records the commit in `extensions.json`. Uninstalling runs `quack-ext forget`, which deletes logins and data. |
 | Sidebar views | `extension_views.go` keeps the rows, expanded items and selection, and draws them in place of the file tree. `loadView` asks for one level and `finishView` merges the answer. `viewShown` says what covers it. `restoreExtensionView` shows the place of the last view at once, and `pollView` loads it when the user pauses. |
 | Pages | `extension_page.go` shows Markdown over the editor, and `doc()` is nil meanwhile. The host parses it with `internal/markdown/`, so `quack` doesn't include the parser. `newExtensionPage` checks and splits it in a worker, and `measurePage` lays out a few blocks per frame. It reuses the hover card for drawing, links and selection. |
 | Status labels | `drawExtensionStatus` in `status.go`. They go away with the host. |
@@ -135,6 +136,7 @@ rg '^func Test' cmd/quack/clipboard_test.go
 | Logins | `cmd/quack-ext/accounts.go`. **Nothing in Quack or the host knows a service such as GitHub.** `quack.json` describes it. Only `accountStore` sees tokens. `resolve` finds the token of the chosen login and checks its owner, without a fallback. `sameSite` keeps Git's login for one site from going to another. `accountRequest` decides what may carry it, and every write goes through `host.confirm`. |
 | Issues & Pull Requests | `extensions/issues/` uses only the public API and is not in any binary. `TestIssuesExtension` checks it against changes of the API. A service is one `Provider` in `src/providers/`. |
 | Public API | `runtime.js` implements what `extensions/sdk/quack.d.ts` declares. `TestTypesMatchRuntime` compares them. A new function needs both, a permission in `machine.allowed`, a fake in `testing.js` and an answer in `extensionClient.handle` or `services.go`. |
+| Examples | `extensions/examples/`. `TestExampleExtensions` checks and tests them. |
 | Author tools | `cmd/quack-ext/tools.go` has `new`, `check`, `test` and `types`. `extensions/sdk/template/` is what `new` writes, with the instructions for AI agents in `AGENTS.md`. |
 
 ## Git

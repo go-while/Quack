@@ -619,3 +619,31 @@ func (s *accountStore) signOut(ctx context.Context, id string) error {
 	}
 	return err
 }
+
+// Delete the logins and data of an extension.
+func forget(id string) error {
+	if !extbridge.ValidID(id) {
+		return fmt.Errorf("%q is not the id of an extension", id)
+	}
+	dir, err := stateDir(id)
+	if err != nil {
+		return err
+	}
+	s := &accountStore{ext: id}
+	_, all, err := s.file()
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	for _, logins := range all {
+		for _, l := range logins {
+			if l.pasted() {
+				if _, err := s.credential(ctx, "reject", l, ""); err != nil {
+					return fmt.Errorf("Git could not delete the login of %s: %w", l.Name, err)
+				}
+			}
+		}
+	}
+	return os.RemoveAll(dir)
+}

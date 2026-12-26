@@ -108,9 +108,11 @@ func oneLine(s string, limit int) bool {
 	return strings.TrimSpace(s) != "" && len(s) <= limit && !strings.ContainsFunc(s, func(r rune) bool { return r < ' ' || r == 0x7f })
 }
 
+func ValidID(s string) bool { return len(s) <= 64 && idPattern.MatchString(s) }
+
 func (m *Manifest) validate() error {
 	switch {
-	case !idPattern.MatchString(m.ID) || len(m.ID) > 64:
+	case !ValidID(m.ID):
 		return fmt.Errorf("id: %q must look like \"publisher.name\", in lowercase", m.ID)
 	case !oneLine(m.Name, 40):
 		return errors.New("name: must be one line of at most 40 bytes")

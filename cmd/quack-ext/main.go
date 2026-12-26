@@ -60,6 +60,11 @@ func main() {
 			os.Exit(1)
 		}
 		return
+	case len(args) == 2 && args[0] == "forget": // when Quack uninstalls it
+		if err := forget(args[1]); err != nil {
+			fatal(err.Error())
+		}
+		return
 	case len(args) != 2:
 		fmt.Fprintln(os.Stderr, usage)
 		os.Exit(2)

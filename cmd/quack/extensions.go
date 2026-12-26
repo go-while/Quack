@@ -45,13 +45,24 @@ const extensionCommands commandID = 1 << 20
 const extensionsFile = "extensions.json"
 
 type extensionConfig struct {
-	Folders []string // outside the extensions folder
+	Folders   []string                   // outside the extensions folder
+	Installed map[string]extensionSource `json:",omitempty"` // from Git, by ID
 }
 
 type installedExtension struct {
 	*extbridge.Manifest
 	dir    string
 	linked bool // from extensionsFile
+	source extensionSource
+}
+
+// What the user allows. The same ID and rights from somewhere else is another
+// extension.
+func (x *installedExtension) grant() string {
+	if x.source.URL == "" {
+		return x.Permissions.Digest()
+	}
+	return x.Permissions.Digest() + " " + x.source.URL
 }
 
 type extensionCommand struct {
@@ -77,22 +88,26 @@ type extensionStore struct {
 	scanned  bool
 	scanning chan extensionScan
 	extensionScan
-	client   *extensionClient
-	crashes  map[string]int
-	serial   uint64 // of documents, for revisions
-	next     uint64 // call to the host
-	runs     map[uint64]*extensionRun
-	loads    map[uint64]viewLoad
-	view     *extensionView
-	page     *extensionPage
-	status   []extensionStatus
-	input    time.Time // the last key or movement
-	watched  *document
-	version  uint64
-	changed  time.Time // when to tell extensions about it
-	notice   string    // waits for its turn
-	icon     symbol
-	noticeAt time.Time // earliest time for the next one
+	done      string // to say when the scan ends without problems
+	fetched   chan func(*app)
+	stopFetch context.CancelCauseFunc
+	pending   *extensionPackage
+	client    *extensionClient
+	crashes   map[string]int
+	serial    uint64 // of documents, for revisions
+	next      uint64 // call to the host
+	runs      map[uint64]*extensionRun
+	loads     map[uint64]viewLoad
+	view      *extensionView
+	page      *extensionPage
+	status    []extensionStatus
+	input     time.Time // the last key or movement
+	watched   *document
+	version   uint64
+	changed   time.Time // when to tell extensions about it
+	notice    string    // waits for its turn
+	icon      symbol
+	noticeAt  time.Time // earliest time for the next one
 }
 
 type extensionRun struct {
@@ -868,7 +883,10 @@ func scanExtensions() (s extensionScan) {
 			continue
 		}
 		seen[m.ID] = true
-		x := &installedExtension{m, dir, i >= own}
+		x := &installedExtension{Manifest: m, dir: dir, linked: i >= own}
+		if v, ok := config.Installed[m.ID]; ok && !x.linked && filepath.Base(dir) == m.ID {
+			x.source = v
+		}
 		s.installed = append(s.installed, x)
 		add := func(id, title string, view bool) {
 			name := m.Name + ": " + title
@@ -910,11 +928,14 @@ func (a *app) extensionPalette() (list []command) {
 	for _, c := range a.extensions.commands {
 		list = append(list, c.command)
 	}
-	list = append(list, command{name: "Extensions: Manage", id: manageExtensions}, command{name: "Extensions: Load Folder", id: loadExtension})
+	list = append(list, command{name: "Extensions: Manage", id: manageExtensions}, command{name: "Extensions: Install from Git", id: installExtension}, command{name: "Extensions: Load Folder", id: loadExtension})
+	if p := a.extensions.pending; p != nil {
+		list = append(list, command{name: "Extensions: Finish Installing " + p.Name, id: finishInstall})
+	}
 	if len(a.extensions.installed) > 0 {
 		list = append(list, command{name: "Extensions: Reload", id: reloadExtensions})
 	}
-	if len(a.extensions.runs) > 0 {
+	if len(a.extensions.runs) > 0 || a.extensions.stopFetch != nil {
 		list = append(list, command{name: "Extensions: Cancel Running Commands", id: cancelExtensions})
 	}
 	return list
@@ -930,9 +951,16 @@ func (a *app) runExtensionCommand(c command) bool {
 		a.manageExtensions()
 	case loadExtension:
 		a.askText("Folder of the extension", "", a.addExtensionFolder)
+	case installExtension:
+		a.askText("Address of the Git repository", "", a.installExtension)
+	case finishInstall:
+		a.askInstall()
 	case reloadExtensions:
 		a.reloadExtensions()
 	case cancelExtensions:
+		if stop := a.extensions.stopFetch; stop != nil {
+			stop(errPackageCancelled)
+		}
 		for id := range a.extensions.runs {
 			if !a.extensions.client.send(extbridge.Message{ID: id, Kind: extbridge.Cancel}) {
 				a.stopExtensions() // it no longer reads
@@ -982,13 +1010,18 @@ func (a *app) addExtensionFolder(dir string) {
 	})
 }
 
-// change runs in a worker, followed by a scan.
 func (a *app) changeExtensionFolders(problem string, change func(*extensionConfig) error) {
+	a.changeExtensions(problem, "", func() error { return saveExtensionConfig(change) })
+}
+
+// change runs in a worker, followed by a scan.
+func (a *app) changeExtensions(problem, success string, change func() error) {
+	a.extensions.done = success
 	done := make(chan extensionScan, 1)
 	a.extensions.scanning = done
 	go func() {
 		defer postWake()
-		err := saveExtensionFolders(change)
+		err := change()
 		s := scanExtensions()
 		if err != nil {
 			s.problems = append([]string{problem + " · " + err.Error()}, s.problems...)
@@ -997,13 +1030,13 @@ func (a *app) changeExtensionFolders(problem string, change func(*extensionConfi
 	}()
 }
 
-func saveExtensionFolders(change func(*extensionConfig) error) error {
+func saveExtensionConfig(change func(*extensionConfig) error) error {
 	var config extensionConfig
 	if err := readConfig(extensionsFile, &config); err != nil {
 		return err
 	}
-	old := slices.Clone(config.Folders)
-	if err := change(&config); err != nil || slices.Equal(old, config.Folders) {
+	folders, installed := slices.Clone(config.Folders), maps.Clone(config.Installed)
+	if err := change(&config); err != nil || slices.Equal(folders, config.Folders) && maps.Equal(installed, config.Installed) {
 		return err
 	}
 	path, err := configFile(extensionsFile)
@@ -1022,6 +1055,8 @@ func saveExtensionFolders(change func(*extensionConfig) error) error {
 		return err
 	}, nil)
 }
+
+const extensionBasics = "Show messages, lists and pages, and open files when you use it"
 
 // Ask once in each project, and again when the extension wants more.
 func (a *app) startExtension(c extensionCommand) {
@@ -1045,7 +1080,7 @@ func (a *app) askExtension(ext *installedExtension, then func()) {
 		then()
 	})
 	list := []menuAction{cancelChoice(), allow}
-	wants := section("It can", choice(iconRight, "Show messages, lists and pages, and open files when you use it", nil))
+	wants := section("It can", choice(iconRight, extensionBasics, nil))
 	for _, s := range ext.Permissions.Describe() {
 		wants = append(wants, section("It can", choice(iconRight, s, nil))...)
 	}
@@ -1064,7 +1099,7 @@ func (a *app) callExtension(ext *installedExtension, method string, q extbridge.
 		x.watched = nil
 		go x.client.run(extensionHost)
 	}
-	q.Dir, q.Root = ext.dir, a.root
+	q.Dir, q.Root, q.Allowed = ext.dir, a.root, ext.Permissions.Digest()
 	x.next++
 	if !x.client.send(extbridge.Message{ID: x.next, Kind: extbridge.Call, Extension: ext.ID, Method: method, Data: extbridge.Data(q)}) {
 		return 0, errors.New("The extensions are busy")
@@ -1155,7 +1190,18 @@ func (a *app) pollExtensions(now time.Time) {
 			a.extensionsFound()
 			if len(s.problems) > 0 {
 				a.notify(iconWarning, "Extensions · "+extensionText(s.problems[0], 200))
+			} else if x.done != "" {
+				a.message(x.done)
 			}
+			x.done = ""
+		default:
+		}
+	}
+	if x.fetched != nil {
+		select {
+		case f := <-x.fetched:
+			x.fetched, x.stopFetch = nil, nil
+			f(a)
 		default:
 		}
 	}

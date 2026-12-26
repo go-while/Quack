@@ -4,7 +4,7 @@ Quack is a small Go code editor for [Linux, macOS, Windows, FreeBSD, NetBSD and 
 
 ## Build and run
 
-The editor and its tests live in [cmd/quack](../cmd/quack). On Linux, run `make` to build `./quack` and the optional [language server helper](#language-servers) `./quack-lsp`. Use `make quack` to build just the editor.
+The editor and its tests live in [cmd/quack](../cmd/quack). On Linux, run `make` to build `./quack`, the optional [language server helper](#language-servers) `./quack-lsp` and `./quack-ext` for [extensions](extensions.md). Use `make quack` to build just the editor.
 
 Quack links SDL3 dynamically. On Linux, Make uses the system development package (`libsdl3-dev` on Ubuntu 26.04 and newer) when pkg-config can find it. Otherwise Make downloads and verifies SDL 3.4.22 and builds a shared library under `.sdl3/`. Keep that directory with the checkout. For a standalone installation, see the [archive instructions](install.md#unix-install).
 
@@ -458,7 +458,7 @@ The helper keeps one server at a time and exits after five minutes without a req
 
 ### Extensions
 
-Extensions add commands, sidebar views and pages, written in TypeScript. Quack starts one only when you use it, and never waits for it. Manage them in **Settings > Extensions**. See [Extensions](extensions.md).
+Extensions add commands, sidebar views and pages, written in TypeScript. Install them from a Git repository. Quack starts one only when you use it, and never waits for it. Manage them in **Settings > Extensions**. See [Extensions](extensions.md).
 
 ### Symbols, snippets and macros
 

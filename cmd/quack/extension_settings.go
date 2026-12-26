@@ -5,12 +5,20 @@ import (
 	"strings"
 )
 
-// The Extensions group of Settings. The first two controls load and reload,
-// then every extension has two of its own.
+// The Extensions group of Settings. The first controls load, install and reload,
+// then every extension has some of its own.
 const (
 	loadFolderSetting setting = firstExtension + iota
+	installSetting
 	reloadSetting
 	firstInstalled
+)
+
+const (
+	allowControl setting = iota
+	removeControl
+	updateControl
+	extensionControls
 )
 
 const (
@@ -27,7 +35,10 @@ func (a *app) extensionsHeight() int {
 func (a *app) extensionSettings(c settingsColumn) {
 	x, s := &a.extensions, a.settings
 	const w = 130
-	load, reload := box{c.x + c.w - w, c.y, w, 38}, box{c.x + c.w - 2*w - c.gap(), c.y, w, 38}
+	step := w + c.gap()
+	install := box{c.x + c.w - w, c.y, w, 38}
+	load, reload := box{install.x - step, c.y, w, 38}, box{install.x - 2*step, c.y, w, 38}
+	a.actionButton(install, "Install from Git", plainAction, a.control(installSetting, install), s.pressed == installSetting)
 	a.actionButton(reload, "Reload", plainAction, a.control(reloadSetting, reload), s.pressed == reloadSetting)
 	a.actionButton(load, "Load folder", plainAction, a.control(loadFolderSetting, load), s.pressed == loadFolderSetting)
 	a.label(&a.strong, c.x, c.y+16, "Extensions", a.fg)
@@ -46,7 +57,7 @@ func (a *app) extensionSettings(c settingsColumn) {
 		c.y += extensionNote
 	}
 	if len(x.installed) == 0 {
-		text := "Load the folder of an extension to use it"
+		text := "Install an extension from Git or load its folder"
 		if !x.scanned || x.scanning != nil {
 			text = "Loading…"
 		}
@@ -54,16 +65,26 @@ func (a *app) extensionSettings(c settingsColumn) {
 	}
 	for i, v := range x.installed {
 		a.fill(c.x, c.y-4, c.w, 1, a.border)
-		id := firstInstalled + setting(2*i)
+		id := firstInstalled + setting(i)*extensionControls
 		right := c.x + c.w
 		if v.linked {
 			const w = 100
 			b := box{right - w, c.y + 8, w, 32}
-			a.actionButton(b, "Unload", plainAction, a.control(id+1, b), s.pressed == id+1)
+			a.actionButton(b, "Unload", plainAction, a.control(id+removeControl, b), s.pressed == id+removeControl)
+			right = b.x - 12
+		} else if v.source.URL != "" {
+			const w = 100
+			b := box{right - w, c.y + 8, w, 32}
+			a.actionButton(b, "Uninstall", plainAction, a.control(id+removeControl, b), s.pressed == id+removeControl)
+			b.x -= w + c.gap()
+			a.actionButton(b, "Update", plainAction, a.control(id+updateControl, b), s.pressed == id+updateControl)
 			right = b.x - 12
 		}
 		end := a.label(&a.strong, c.x, c.y+22, a.fitName(&a.strong, v.Name, (right-c.x)/2), a.fg) + 10
 		about := v.Version
+		if v.source.URL != "" {
+			about += " · " + v.source.short()
+		}
 		if v.Description != "" {
 			about += " · " + extensionText(v.Description, 200)
 		}
@@ -78,7 +99,7 @@ func (a *app) extensionSettings(c settingsColumn) {
 			b := box{c.x, c.y + 50, c.w / 2, 40}
 			a.toggleRow(b, item)
 			if saved := a.Extensions[v.ID]; saved != "" && !item.on {
-				a.note(b.x+b.w+8, b.y+24, "It has new permissions", a.gold)
+				a.note(b.x+b.w+8, b.y+24, "It has changed · Allow it again", a.gold)
 			}
 		}
 		c.y += extensionRow
@@ -91,17 +112,30 @@ func (a *app) changeExtensionSetting(id setting) {
 		a.toggleSettings()
 		a.runCommand(command{id: loadExtension})
 		return
+	case installSetting:
+		a.toggleSettings()
+		a.runCommand(command{id: installExtension})
+		return
 	case reloadSetting:
 		a.reloadExtensions()
 		return
 	}
-	i := int(id-firstInstalled) / 2
+	i := int((id - firstInstalled) / extensionControls)
 	if i >= len(a.extensions.installed) {
 		return
 	}
 	x := a.extensions.installed[i]
-	if (id-firstInstalled)%2 == 1 {
-		a.removeExtensionFolder(x.dir)
+	switch (id - firstInstalled) % extensionControls {
+	case updateControl:
+		a.installExtension(x.source.URL)
+		return
+	case removeControl:
+		if x.linked {
+			a.removeExtensionFolder(x.dir)
+			return
+		}
+		a.toggleSettings()
+		a.askUninstall(x)
 		return
 	}
 	if a.extensionAllowed(x) {
@@ -121,14 +155,14 @@ func (a *app) manageExtensions() {
 }
 
 func (a *app) extensionAllowed(x *installedExtension) bool {
-	return a.Extensions[x.ID] == x.Permissions.Digest()
+	return a.Extensions[x.ID] == x.grant()
 }
 
 func (a *app) allowExtension(x *installedExtension) {
 	if a.Extensions == nil {
 		a.Extensions = make(map[string]string)
 	}
-	a.Extensions[x.ID] = x.Permissions.Digest()
+	a.Extensions[x.ID] = x.grant()
 	a.checkpointSoon()
 	a.paint = true
 }
