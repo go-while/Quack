@@ -1,7 +1,7 @@
 import { accounts, commands, QuackError, ui, views, type CommandContext, type ViewItem, type ViewProvider } from "quack"
 import { login, Paused, reason } from "./api"
-import { age, checksText, issuePage, pullPage } from "./pages"
-import type { Issue, Page, Provider, Pull } from "./provider"
+import { age, checksText, issuePage, pullPage, type Thread } from "./pages"
+import type { Issue, Page, Provider, Pull, Reply } from "./provider"
 import { askRepository, chooseRepository, chooseService, repository, signIn, UnknownServer, type Repository } from "./repository"
 
 const message = (e: unknown): string => e instanceof Error ? e.message : String(e)
@@ -82,6 +82,33 @@ function list<T extends Issue>(view: string, load: (p: Provider, page: number) =
 const checkout = (ctx: CommandContext, { remote, provider }: Repository, n: number) =>
   ctx.checkout({ remote: remote.name, ref: provider.pullRef(n), branch: `pr/${n}` })
 
+/** Enough for about any issue, and few requests of a small hourly limit. */
+const threadPages = 10
+
+async function thread(ctx: CommandContext, provider: Provider, issue: Issue): Promise<Thread> {
+  if (issue.replies === 0) return { replies: [], more: false }
+  const replies: Reply[] = []
+  try {
+    for (let page = 1; page <= threadPages; page++) {
+      const got = await provider.replies(issue, page)
+      replies.push(...got.list)
+      if (!got.more) return { replies, more: false }
+    }
+  } catch (e) {
+    if (ctx.signal.aborted) throw e
+    if (replies.length === 0) {
+      const signedOut = e instanceof QuackError && e.code === "SignedOut"
+      return { problem: signedOut ? "Sign in to read the replies: **Issues & Pull Requests: Sign In**." : `The replies are not available: ${message(e)}` }
+    }
+  }
+  return { replies, more: true }
+}
+
+async function openIssue(ctx: CommandContext, provider: Provider, n: number): Promise<void> {
+  const issue = await provider.issue(n)
+  await ctx.showPage(issuePage(issue, await thread(ctx, provider, issue), Date.now()))
+}
+
 async function openPull(ctx: CommandContext, provider: Provider, n: number): Promise<void> {
   const pull = await provider.pull(n)
   const checks = await provider.checks(pull).then(checksText, e => {
@@ -152,7 +179,7 @@ async function create(ctx: CommandContext): Promise<void> {
 
 export function activate(): void {
   views.register("pulls", list("pulls", (p, page) => p.pulls(page), pullRow, openPull))
-  views.register("issues", list("issues", (p, page) => p.issues(page), row, async (ctx, p, n) => ctx.showPage(issuePage(await p.issue(n)))))
+  views.register("issues", list("issues", (p, page) => p.issues(page), row, openIssue))
   commands.register("checkout", { run: pickPull })
   commands.register("create", { run: create })
   commands.register("choose", { async run(ctx) { if (await chooseRepository(ctx)) await refresh() } })

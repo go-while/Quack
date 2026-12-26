@@ -1,7 +1,8 @@
 import type { GitStatus, Json } from "quack"
 import { assert, editor, items, openItem, run, runAction, test } from "quack/test"
 import { reason, retryAt } from "./api"
-import { checksText } from "./pages"
+import { checksText, issuePage, part } from "./pages"
+import type { Issue, Reply } from "./provider"
 
 const hub = "https://api.github.com/repos/duck/pond"
 const lab = "https://gitlab.com/api/v4/projects/ducks%2Fwest%2Fpond"
@@ -41,6 +42,55 @@ test("leaves pull requests out of the issues", async () => {
   await openItem("issues", "1")
   assert.ok(editor.pages[0]?.markdown.startsWith("# A \\*bold\\* \\[title\\](https://example.com)\n"), editor.pages[0]?.markdown)
   assert.ok(editor.pages[0]?.markdown.includes("Some *text*"))
+})
+
+const comment = (login: string, body: string, role = "NONE"): Json => ({
+  body, user: { login }, author_association: role, html_url: "https://github.com/duck/pond/issues/1#c", created_at: "2026-01-02T00:00:00Z",
+})
+const rule = "\n\n---\n\n"
+
+test("shows the whole thread", async () => {
+  editor.setGit(status())
+  const comments = (page: number) => `${hub}/issues/1/comments?per_page=100&page=${page}`
+  editor.respond("GET", `${hub}/issues/1`, { body: pull(1, { comments: 3 }) })
+  editor.respond("GET", comments(1), { body: [comment("bob_b", "```\nnever closed", "MEMBER"), comment("ada", "Mine")], headers: next })
+  editor.respond("GET", comments(2), { body: [comment("eve", "")] })
+  await openItem("issues", "1")
+  const parts = editor.pages[0]?.markdown.split(rule) ?? []
+  assert.equal(parts.length, 5)
+  assert.ok(parts[0]?.includes("3 replies"), parts[0])
+  assert.ok(parts[1]?.startsWith("### ada · opened this · ["), parts[1])
+  assert.ok(parts[2]?.startsWith("### bob\\_b · member · [") && parts[2].endsWith("never closed\n```"), parts[2])
+  assert.ok(parts[3]?.startsWith("### ada · author · [") && parts[3].endsWith("Mine"), parts[3])
+  assert.ok(parts[4]?.startsWith("### eve · [") && parts[4].endsWith("No text."), parts[4])
+})
+
+test("still shows an issue without its replies", async () => {
+  editor.setGit(status())
+  editor.respond("GET", `${hub}/issues/1`, { body: pull(1, { comments: 1 }) })
+  editor.respond("GET", `${hub}/issues/1/comments?per_page=100&page=1`, { status: 500, body: { message: "Broken" } })
+  await openItem("issues", "1")
+  assert.ok(editor.pages[0]?.markdown.endsWith("Some *text*" + rule + "The replies are not available: Broken"), editor.pages[0]?.markdown)
+})
+
+test("keeps a reply apart from the next one", () => {
+  assert.equal(part("a\r\n~~~\nb"), "a\n~~~\nb\n~~~")
+  assert.equal(part("```\n---\n```\n---\nb"), "```\n---\n```\n\n· · ·\n\nb")
+  assert.equal(part("- ```js\n  x"), "- ```js\n  x\n  ```")
+  assert.equal(part("````\n```\nx"), "````\n```\nx\n````")
+  assert.equal(part("a <!-- b"), "a <!-- b\n-->")
+  assert.equal(part("`<!--` and `<pre>`"), "`<!--` and `<pre>`")
+  assert.equal(part("<pre>\nx"), "<pre>\nx\n</pre>")
+  assert.equal(part("| a |\n|---|\n| b |"), "| a |\n|---|\n| b |")
+})
+
+test("fits a very long thread on the page", () => {
+  const issue: Issue = { number: 1, title: "T", body: "鴨".repeat(100_000), author: "ada", state: "open", link: "https://github.com/x", created: 0, labels: [], replies: 50 }
+  const replies = Array.from({ length: 50 }, (): Reply => ({ body: "é".repeat(5000), author: "bob", role: "", link: "", created: 0 }))
+  const { markdown } = issuePage(issue, { replies, more: false }, 0)
+  const bytes = unescape(encodeURIComponent(markdown)).length
+  assert.ok(bytes > 200_000 && bytes < 256 * 1024, String(bytes))
+  assert.ok(/The first \d+ replies are shown/.test(markdown))
 })
 
 test("prefers the upstream of a fork", async () => {
@@ -182,6 +232,22 @@ test("reads GitLab", async () => {
   assert.ok(editor.pages[0]?.markdown.includes("- **failed** · [build](https://gitlab.com/j/1)"))
   await runAction("pulls", "5", "checkout")
   assert.equal(editor.checkouts, [{ remote: "origin", ref: "refs/merge-requests/5/head", branch: "pr/5" }])
+})
+
+test("reads the replies on GitLab", async () => {
+  editor.setGit(status({ remotes: [{ name: "origin", server: "gitlab.com", path: "ducks/west/pond" }] }))
+  const notes = `${lab}/issues/5/notes?sort=asc&order_by=created_at&per_page=100&page=1`
+  editor.respond("GET", `${lab}/issues/5`, { body: { ...(merge(5) as { [key: string]: Json }), user_notes_count: 1 } })
+  editor.respond("GET", notes, { status: 401, body: { message: "401 Unauthorized" } })
+  await openItem("issues", "5")
+  assert.ok(editor.pages[0]?.markdown.includes("Sign in to read the replies"), editor.pages[0]?.markdown)
+  editor.respond("GET", notes, { body: [
+    { id: 1, body: "added a label", author: { username: "ada" }, created_at: "2026-01-02T00:00:00Z", system: true },
+    { id: 2, body: "Hello", author: { username: "bob" }, created_at: "2026-01-02T00:00:00Z", system: false, internal: true },
+  ] })
+  await openItem("issues", "5")
+  const text = editor.pages.at(-1)?.markdown ?? ""
+  assert.ok(text.includes("### bob · internal · [") && text.includes("#note_2") && !text.includes("added a label"), text)
 })
 
 test("uses a self-managed GitLab after asking", async () => {

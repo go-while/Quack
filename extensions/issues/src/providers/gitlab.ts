@@ -9,7 +9,9 @@ interface IssueData {
   web_url: string
   created_at: string
   labels: string[]
+  user_notes_count?: number
 }
+interface NoteData { id: number; body: string; author: { username: string } | null; created_at: string; system: boolean; internal?: boolean }
 interface PullData extends IssueData { draft?: boolean; source_branch: string; target_branch: string; sha: string | null }
 interface PipelineData { id: number; project_id: number }
 interface JobData { name: string; status: string; web_url: string; allow_failure?: boolean }
@@ -17,6 +19,7 @@ interface JobData { name: string; status: string; web_url: string; allow_failure
 const issue = (v: IssueData): Issue => ({
   number: v.iid, title: v.title, body: v.description ?? "", author: v.author?.username ?? "ghost",
   state: v.state === "opened" ? "open" : v.state === "merged" ? "merged" : "closed", link: v.web_url, created: Date.parse(v.created_at), labels: v.labels,
+  replies: v.user_notes_count ?? 0,
 })
 const pull = (v: PullData): Pull => ({ ...issue(v), draft: v.draft ?? false, base: v.target_branch, branch: v.source_branch, commit: v.sha ?? "" })
 const result = (v: JobData): Check["state"] => {
@@ -44,6 +47,13 @@ export function gitlab(path: string, root: string, read: Read): Provider {
     },
     pull: async n => pull((await read<PullData>(`${project}/merge_requests/${n}`)).data),
     issue: async n => issue((await read<IssueData>(`${project}/issues/${n}`)).data),
+    async replies({ number, link }, page) {
+      const { data, more } = await read<NoteData[]>(`${project}/issues/${number}/notes?sort=asc&order_by=created_at&per_page=100&page=${page}`)
+      const list = data.filter(v => !v.system).map(v => ({ // the others say what changed, such as a label
+        body: v.body, author: v.author?.username ?? "ghost", role: v.internal ? "internal" : "", link: `${link}#note_${v.id}`, created: Date.parse(v.created_at),
+      }))
+      return { list, more }
+    },
     async checks({ number }) {
       const pipeline = (await read<PipelineData[]>(`${project}/merge_requests/${number}/pipelines?per_page=1`)).data[0]
       if (!pipeline) return []

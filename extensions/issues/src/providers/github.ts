@@ -1,4 +1,4 @@
-import type { Check, Issue, Provider, Pull, Read } from "../provider"
+import type { Check, Issue, Provider, Pull, Read, Reply } from "../provider"
 
 interface IssueData {
   number: number
@@ -10,7 +10,9 @@ interface IssueData {
   created_at: string
   labels: ({ name?: string } | string)[]
   pull_request?: unknown
+  comments?: number
 }
+interface CommentData { body: string | null; user: { login: string } | null; author_association: string; html_url: string; created_at: string }
 interface PullData extends IssueData {
   draft?: boolean
   merged_at: string | null
@@ -23,6 +25,11 @@ interface StatusData { context: string; state: string; target_url: string | null
 const issue = (v: IssueData): Issue => ({
   number: v.number, title: v.title, body: v.body ?? "", author: v.user?.login ?? "ghost", state: v.state === "open" ? "open" : "closed",
   link: v.html_url, created: Date.parse(v.created_at), labels: v.labels.map(l => typeof l === "string" ? l : l.name ?? ""),
+  replies: v.comments ?? 0,
+})
+const roles: Readonly<Record<string, string>> = { OWNER: "owner", MEMBER: "member", COLLABORATOR: "collaborator" }
+const reply = (v: CommentData): Reply => ({
+  body: v.body ?? "", author: v.user?.login ?? "ghost", role: roles[v.author_association] ?? "", link: v.html_url, created: Date.parse(v.created_at),
 })
 const pull = (v: PullData): Pull => ({
   ...issue(v), state: v.merged_at ? "merged" : v.state === "open" ? "open" : "closed",
@@ -52,6 +59,10 @@ export function github(path: string, root: string, read: Read): Provider {
     },
     pull: async n => pull((await read<PullData>(`${repo}/pulls/${n}`)).data),
     issue: async n => issue((await read<IssueData>(`${repo}/issues/${n}`)).data),
+    async replies({ number }, page) {
+      const { data, more } = await read<CommentData[]>(`${repo}/issues/${number}/comments?per_page=100&page=${page}`)
+      return { list: data.map(reply), more }
+    },
     async checks({ commit }) {
       const [runs, status] = await Promise.all([
         read<{ check_runs: RunData[] }>(`${repo}/commits/${commit}/check-runs?per_page=100`),

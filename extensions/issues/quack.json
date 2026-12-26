@@ -2,7 +2,7 @@
   "$schema": "../sdk/manifest.schema.json",
   "id": "quack.issues",
   "name": "Issues & Pull Requests",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Issues, pull requests and their checks from GitHub and GitLab.",
   "api": 1,
   "main": "src/main.ts",

@@ -6,6 +6,7 @@ Open the command palette, choose **Extensions: Load Folder** and enter the path 
 
 - It reads the project's remotes and prefers `upstream`, then `origin`. **Choose Repository** picks another one. For a server that it doesn't know, it asks once what runs there.
 - Public projects on github.com and gitlab.com need no login. **Sign In** offers a login that `gh` or Git already has, or asks for a token.
+- An issue opens with all of its replies, each under its author. GitLab only shows replies after you sign in.
 - **Check Out** fetches into a branch named `pr/<number>` and never overwrites commits that only you have.
 - **Create Pull Request** offers Quack's push review first if the branch isn't up to date on the server. Quack then shows what it sends and as whom.
 

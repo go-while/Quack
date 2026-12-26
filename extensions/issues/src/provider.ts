@@ -13,6 +13,18 @@ export interface Issue {
   /** In milliseconds since 1970. */
   readonly created: number
   readonly labels: readonly string[]
+  /** How many replies the service counts. */
+  readonly replies: number
+}
+
+export interface Reply {
+  /** Markdown. */
+  readonly body: string
+  readonly author: string
+  /** What the author is in the project, such as "member", or "". */
+  readonly role: string
+  readonly link: string
+  readonly created: number
 }
 
 export interface Pull extends Issue {
@@ -59,6 +71,8 @@ export interface Provider {
   issues(page: number): Promise<Page<Issue>>
   pull(number: number): Promise<Pull>
   issue(number: number): Promise<Issue>
+  /** The replies to an issue, oldest first. */
+  replies(issue: Issue, page: number): Promise<Page<Reply>>
   checks(pull: Pull): Promise<readonly Check[]>
   defaultBranch(): Promise<string>
   /** The ref with the commits of a pull request, also from a fork. */
