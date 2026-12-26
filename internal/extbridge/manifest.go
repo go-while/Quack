@@ -33,12 +33,14 @@ type Manifest struct {
 }
 
 type Command struct {
-	Title string `json:"title"`
+	Title    string `json:"title"`
+	Shortcut string `json:"shortcut,omitempty"` // used only while nothing else has it
 }
 
 // View is a list in the sidebar.
 type View struct {
 	Title          string `json:"title"`
+	Shortcut       string `json:"shortcut,omitempty"`
 	RefreshOnFocus bool   `json:"refreshOnFocus,omitempty"`
 }
 
@@ -46,7 +48,8 @@ type Permissions struct {
 	Documents string   `json:"documents,omitempty"` // read or edit
 	Project   string   `json:"project,omitempty"`   // read
 	Hosts     []string `json:"hosts,omitempty"`
-	Git       string   `json:"git,omitempty"` // read or checkout
+	Git       string   `json:"git,omitempty"`      // read or checkout
+	Commands  []string `json:"commands,omitempty"` // keys of QuackCommands
 
 	Accounts map[string]Account `json:"accounts,omitempty"`
 }
@@ -144,6 +147,9 @@ func (m *Manifest) validate() error {
 		if !oneLine(c.Title, 80) {
 			return fmt.Errorf("commands.%s.title: must be one line of at most 80 bytes", id)
 		}
+		if err := checkShortcut(c.Shortcut); err != nil {
+			return fmt.Errorf("commands.%s.%w", id, err)
+		}
 	}
 	for id, v := range m.Views {
 		if !commandPattern.MatchString(id) {
@@ -152,10 +158,21 @@ func (m *Manifest) validate() error {
 		if !oneLine(v.Title, 40) {
 			return fmt.Errorf("views.%s.title: must be one line of at most 40 bytes", id)
 		}
+		if err := checkShortcut(v.Shortcut); err != nil {
+			return fmt.Errorf("views.%s.%w", id, err)
+		}
 	}
 	for _, host := range m.Permissions.Hosts {
 		if !hostPattern.MatchString(host) {
 			return fmt.Errorf("permissions.hosts: %q must be a lowercase host name without a scheme, port or wildcard", host)
+		}
+	}
+	for i, id := range m.Permissions.Commands {
+		if err := m.Permissions.CheckCommand(id); err != nil {
+			return fmt.Errorf("permissions.commands: %w", err)
+		}
+		if slices.Contains(m.Permissions.Commands[:i], id) {
+			return fmt.Errorf("permissions.commands: %q is there twice", id)
 		}
 	}
 	for id, v := range m.Permissions.Accounts {
@@ -216,6 +233,8 @@ func (v Account) validate() error {
 func (p Permissions) Digest() string {
 	p.Hosts = slices.Clone(p.Hosts)
 	slices.Sort(p.Hosts)
+	p.Commands = slices.Clone(p.Commands)
+	slices.Sort(p.Commands)
 	return fmt.Sprintf("%x", sha256.Sum256(Data(p)))[:16]
 }
 
@@ -229,6 +248,13 @@ func (p Permissions) Describe() (list []string) {
 	}
 	if p.Project != "" {
 		list = append(list, "Read files in this project")
+	}
+	if len(p.Commands) > 0 {
+		var names []string
+		for _, id := range slices.Sorted(slices.Values(p.Commands)) {
+			names = append(names, QuackCommands[id])
+		}
+		list = append(list, "Run commands of Quack: "+strings.Join(names, ", "))
 	}
 	// One line for each site. Signing in asks which login to use, so
 	// commands have their own lines.

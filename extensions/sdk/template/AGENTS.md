@@ -19,6 +19,8 @@ Quack is a code editor. This folder is an extension for it, written in TypeScrip
 - Pass `ctx.signal` to calls that can take long, so that the user can cancel them.
 - Expect `documents.edit` to fail with `StaleDocument` when the user types meanwhile. Read again or give up. Never retry in an endless loop.
 - The methods of `ctx` fail with `UserMoved` when the user went on to something else. Let that error end the command.
+- `ctx.run` runs only the commands of Quack listed under `commands` in permissions. After one that opens a field, end the command.
+- A `shortcut` in `quack.json` is a suggestion. It does nothing if another command has the key, so never rely on it.
 - `items` of a view should only read and return data. Return the ids that `open` needs, instead of keeping state per row.
 - Never ask for a password or token. Describe the service under `accounts` in `quack.json` and use `ctx.signIn`, `http.fetch` with `account`, and `ctx.send`. Expect the error `SignedOut`.
 - There is no DOM, Node.js, `fetch`, `Intl` or npm. To use a library without dependencies, copy its source into `src/`.

@@ -9,7 +9,7 @@ let api, state
 const fresh = () => ({
   active: undefined, documents: new Map(), files: new Map(), routes: [], requests: [], answers: [],
   notices: [], opened: [], pages: [], refreshed: [], status: null, view: undefined, storage: new Map(),
-  git: undefined, accounts: new Map(), links: [], checkouts: [], pushReviews: 0,
+  git: undefined, accounts: new Map(), links: [], checkouts: [], pushReviews: 0, ran: [],
 })
 state = fresh()
 
@@ -47,7 +47,7 @@ const checkAccount = r => {
 const methods = {
   "documents.active": () => {
     const d = state.documents.get(state.active)
-    return d ? { path: state.active, revision: String(d.revision), selection: d.selection } : null
+    return d ? { path: state.active, revision: String(d.revision), selection: d.selections[0], selections: d.selections } : null
   },
   "documents.read": ({ path }) => { const d = doc(path); return { text: d.text, revision: String(d.revision) } },
   "documents.edit": ({ path, revision, edits }) => {
@@ -63,6 +63,18 @@ const methods = {
     d.revision++
     return { text: "", revision: String(d.revision) }
   },
+  "documents.select": ({ selections }) => {
+    const d = state.documents.get(state.active)
+    if (!d) reject("NotFound", "There is no document in the current tab")
+    if (selections.length > 1000) reject("TooLarge", "There can be at most 1,000 selections")
+    const list = selections.map(v => [offset(d.text, v.start), offset(d.text, v.end)]).sort((a, b) => a[0] - b[0])
+    list.forEach((v, i) => {
+      if (v[0] > v[1] || i > 0 && (v[0] < list[i - 1][1] || v[0] === list[i - 1][0])) reject("InvalidArgument", "Selections must not overlap or start at the same place")
+    })
+    d.selections = selections
+    return null
+  },
+  "quack.run": ({ command }) => { state.ran.push(command); return null },
   "project.readFile": ({ path }) => state.files.has(path) ? state.files.get(path) : reject("NotFound", `There is no file ${path}`),
   "project.open": ({ path, position }) => { state.opened.push(position ? { path, position } : { path }); return null },
   "http.fetch": async r => {
@@ -121,10 +133,11 @@ const methods = {
 const editor = {
   setDocument(path, text, options = {}) {
     const old = state.documents.get(path)
-    state.documents.set(path, { text, revision: old ? old.revision + 1 : 1, selection: options.selection || { start: zero, end: zero } })
+    state.documents.set(path, { text, revision: old ? old.revision + 1 : 1, selections: options.selections || [options.selection || { start: zero, end: zero }] })
     if (options.active !== false) state.active = path
   },
   text: path => doc(path).text,
+  selections: path => doc(path).selections,
   setFile(path, text) { state.files.set(path, text) },
   respond(method, url, response) { state.routes.push({ method, url, response }) },
   answer(value) { state.answers.push({ value }) },
@@ -133,6 +146,7 @@ const editor = {
   signIn(account, login) { state.accounts.set(account, login) },
   get links() { return state.links },
   get checkouts() { return state.checkouts },
+  get ran() { return state.ran },
   get pushReviews() { return state.pushReviews },
   get requests() { return state.requests },
   get notices() { return state.notices },

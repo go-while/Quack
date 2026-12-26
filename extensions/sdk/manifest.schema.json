@@ -20,7 +20,8 @@
         "type": "object",
         "additionalProperties": false,
         "required": ["title"],
-        "properties": { "title": { "type": "string", "minLength": 1, "maxLength": 80, "description": "Shown in the command palette after the name of the extension." } }
+        "properties": { "title": { "type": "string", "minLength": 1, "maxLength": 80, "description": "Shown in the command palette after the name of the extension." },
+          "shortcut": { "type": "string", "pattern": "^(((Ctrl\\+(Alt\\+)?|Alt\\+)(Shift\\+)?[A-Z0-9]|(Ctrl\\+)?(Alt\\+)?(Shift\\+)?F([1-9]|1[0-2]))( (Ctrl\\+)?(Alt\\+)?(Shift\\+)?[A-Z0-9])?)?$", "description": "A suggestion such as Ctrl+Alt+K or Ctrl+Alt+K S. It works only while nothing else has it, and the user can change it in Settings." } }
       }
     },
     "views": {
@@ -32,6 +33,7 @@
         "additionalProperties": false,
         "required": ["title"],
         "properties": { "title": { "type": "string", "minLength": 1, "maxLength": 40, "description": "Shown above the list in the sidebar, and in the command palette." },
+          "shortcut": { "type": "string", "pattern": "^(((Ctrl\\+(Alt\\+)?|Alt\\+)(Shift\\+)?[A-Z0-9]|(Ctrl\\+)?(Alt\\+)?(Shift\\+)?F([1-9]|1[0-2]))( (Ctrl\\+)?(Alt\\+)?(Shift\\+)?[A-Z0-9])?)?$", "description": "A suggestion such as Ctrl+Alt+K or Ctrl+Alt+K S. It works only while nothing else has it, and the user can change it in Settings." },
           "refreshOnFocus": { "type": "boolean", "description": "Ask for the items again when the window gets the focus, at most once a minute." } }
       }
     },
@@ -43,6 +45,7 @@
         "project": { "const": "read", "description": "Files of the project." },
         "hosts": { "type": "array", "items": { "type": "string", "pattern": "^[a-z0-9.-]+$" }, "description": "Exact host names for https requests." },
         "git": { "enum": ["read", "checkout"], "description": "read gives the names of branches and remotes. checkout can also fetch and switch branches and show the push review." },
+        "commands": { "type": "array", "uniqueItems": true, "items": { "enum": ["addCursorAbove", "addCursorBelow", "deleteLine", "duplicateLineDown", "duplicateLineUp", "expandSelection", "find", "findInProject", "findNext", "findPrevious", "goBack", "goForward", "goToLastEdit", "goToLine", "goToMatchingBracket", "goToSymbol", "indentWithSpaces", "indentWithTabs", "insertLineAbove", "insertLineBelow", "joinLines", "lastTab", "lowercase", "moveLineDown", "moveLineUp", "newTab", "nextChangedFile", "nextGitChange", "nextTab", "previousChangedFile", "previousGitChange", "previousTab", "quickOpen", "redo", "reopenTab", "replace", "revealFile", "save", "saveAll", "selectAll", "selectAllOccurrences", "selectBrackets", "selectLine", "selectNextOccurrence", "shrinkSelection", "sortLinesAscending", "sortLinesDescending", "splitSelection", "switchTest", "toggleBranchPanel", "toggleComment", "toggleFileBlame", "toggleGitView", "toggleLineBlame", "toggleProblems", "toggleWordWrap", "trimWhitespace", "undo", "uppercase"] }, "description": "Commands of Quack for ctx.run. The user sees their names." },
         "accounts": {
           "type": "object",
           "maxProperties": 10,

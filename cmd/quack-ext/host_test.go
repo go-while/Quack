@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -553,6 +554,19 @@ func TestTypesMatchRuntime(t *testing.T) {
 	slices.Sort(got)
 	if !slices.Equal(got, want) {
 		t.Fatalf("runtime %q\ntypes   %q", got, want)
+	}
+	union, _, _ := strings.Cut(text[strings.Index(text, "type QuackCommand ="):], "\n\n")
+	var ids []string
+	for _, m := range regexp.MustCompile(`"(\w+)"`).FindAllStringSubmatch(union, -1) {
+		ids = append(ids, m[1])
+	}
+	if known := slices.Sorted(maps.Keys(extbridge.QuackCommands)); !slices.Equal(ids, known) {
+		t.Fatalf("types %q\nquack %q", ids, known)
+	}
+	schema, err := sdk.Types.ReadFile("manifest.schema.json")
+	must(t, err)
+	if list := string(extbridge.Data(ids)); !strings.Contains(strings.ReplaceAll(string(schema), ", ", ","), list) {
+		t.Fatal("the schema has other commands")
 	}
 	codes := regexp.MustCompile(`(?m)^    \| "([A-Z]\w+)"`).FindAllStringSubmatch(text, -1)
 	if len(codes) != 11 {

@@ -5,7 +5,7 @@ Each folder is a complete extension with tests. To try one, choose **Extensions:
 | Example | Shows |
 |---|---|
 | [Template](../sdk/template) | A command that reads the current document. `quack-ext new` writes it |
-| [Sort Lines](sort-lines/src/main.ts) | Changing a document as one undo step, and giving way when the user types |
+| [Sort Lines](sort-lines/src/main.ts) | Changing a document as one undo step, giving way when the user types, setting the selection, saving, and suggesting a shortcut |
 | [Headings](headings/src/main.ts) | A sidebar view that follows the current document and opens a place in it |
 | [npm Package](npm-package/src/main.ts) | A prompt, an HTTP request and a page |
 | [Issues & Pull Requests](../issues) | Accounts, Git and several services behind one interface |

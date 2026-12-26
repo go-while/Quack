@@ -6,7 +6,7 @@ Quack never waits for an extension. It reads their manifests after the first fra
 
 ## Use an extension
 
-Open the command palette and choose **Extensions: Install from Git**, then enter the address of a repository, such as `https://example.com/name/extension.git` or `git@example.com:name/extension.git`. Quack downloads and builds the extension, then shows where it comes from and what it can do. Nothing is installed until you agree. The commands appear in the palette under the extension's name. You can give them shortcuts in Settings.
+Open the command palette and choose **Extensions: Install from Git**, then enter the address of a repository, such as `https://example.com/name/extension.git` or `git@example.com:name/extension.git`. Quack downloads and builds the extension, then shows where it comes from and what it can do. Nothing is installed until you agree. The commands appear in the palette under the extension's name. You can give them shortcuts in Settings. An extension can suggest some, which only work while nothing else uses the key.
 
 The first time you use an extension in a project, Quack shows what the extension can do and asks you to allow it. It asks again if an update wants more. Extensions don't work in SSH projects.
 
@@ -81,7 +81,7 @@ The [types](../extensions/sdk/quack.d.ts) document every function with its limit
 An extension declares its commands and views in `quack.json` and registers the code for them in `activate`:
 
 ```json
-"commands": { "count": { "title": "Count Open Issues" } },
+"commands": { "count": { "title": "Count Open Issues", "shortcut": "Ctrl+Alt+I" } },
 "views": { "open": { "title": "Open Issues" } }
 ```
 
@@ -111,7 +111,12 @@ Quack asks for the items when the user opens the view, expands an item or refres
 | `"hosts": ["api.example.com"]` | Send https requests to these hosts |
 | `"git": "read"` | Read the names of branches and remotes |
 | `"git": "checkout"` | Also fetch a ref into a local branch, switch to it and show the push review |
+| `"commands": ["save", "undo"]` | Run these commands of Quack with `ctx.run` |
 | `"accounts": { … }` | Use the user's login for a service |
+
+A command can also work with the editor. `ctx.select` sets the selection, or several of them, and `ctx.run` runs one of Quack's own commands, such as `save` or `toggleWordWrap`. The [types](../extensions/sdk/quack.d.ts) list all of them. Commands that delete or discard something, use the clipboard, push or quit aren't available. Both only work in a command that the user started, while the user is still in the same place.
+
+A `shortcut` is only a suggestion. It needs Ctrl, Alt or a function key, and can have a second stroke, such as `Ctrl+Alt+K S`. Quack's own keys, the user's choices and extensions that come earlier go first.
 
 An account describes a service, so that Quack can sign in without knowing it:
 

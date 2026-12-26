@@ -94,7 +94,8 @@ var nativeCommands, commandIndex = func() (map[string]int, map[command]int) {
 }()
 
 // The shortcuts in effect. Changes made in Settings come first, then the
-// preset, then Quack's own. A lower layer never takes a key from a higher one.
+// preset, then Quack's own, then what extensions suggest.
+// A lower layer never takes a key from a higher one.
 type keymap struct {
 	preset   string
 	commands []command         // shortcutCommands and those of extensions
@@ -113,21 +114,8 @@ func newKeymap(preset string, saved map[string]string, extra ...command) *keymap
 		preset: preset, commands: list, saved: saved, custom: custom, bound: make([][]string, len(list)),
 		keys: make(map[string]int), starts: make(map[string]bool), changed: make(map[string]bool),
 	}
-	add := func(i int, s string) bool {
-		first, _, long := strings.Cut(s, " ")
-		if _, taken := m.keys[s]; taken || !long && m.starts[s] {
-			return false
-		}
-		if _, taken := m.keys[first]; long && taken {
-			return false
-		}
-		m.keys[s] = i
-		m.starts[first] = m.starts[first] || long
-		m.bound[i] = append(m.bound[i], s)
-		return true
-	}
 	for i, c := range list {
-		if s, ok := custom[c.name]; ok && s != "" && add(i, s) {
+		if s, ok := custom[c.name]; ok && s != "" && m.add(i, s) {
 			first, _, _ := strings.Cut(s, " ")
 			m.changed[s], m.changed[first] = true, true
 		}
@@ -136,7 +124,7 @@ func newKeymap(preset string, saved map[string]string, extra ...command) *keymap
 	for i, c := range list {
 		if _, ok := custom[c.name]; !ok {
 			for _, s := range p[c.name] {
-				add(i, s)
+				m.add(i, s)
 			}
 		}
 	}
@@ -144,11 +132,36 @@ func newKeymap(preset string, saved map[string]string, extra ...command) *keymap
 		_, ok := custom[c.name]
 		if _, set := p[c.name]; !ok && !set {
 			for _, s := range nativeShortcuts(c) {
-				add(i, s)
+				m.add(i, s)
 			}
 		}
 	}
 	return m
+}
+
+// Give a command a shortcut, unless another one has it.
+func (m *keymap) add(i int, s string) bool {
+	first, _, long := strings.Cut(s, " ")
+	if _, taken := m.keys[s]; taken || !long && m.starts[s] {
+		return false
+	}
+	if _, taken := m.keys[first]; long && taken {
+		return false
+	}
+	m.keys[s] = i
+	m.starts[first] = m.starts[first] || long
+	m.bound[i] = append(m.bound[i], s)
+	return true
+}
+
+// Extensions come last. They get no key that Quack has by default either,
+// since people expect that one to do nothing after they move it.
+func (m *keymap) suggest(i int, s string) {
+	first, _, _ := strings.Cut(s, " ")
+	_, own := nativeCommands[first]
+	if _, set := m.custom[m.commands[i].name]; s != "" && !own && !set {
+		m.add(i, s)
+	}
 }
 
 func (a *app) keymap() *keymap {
@@ -168,7 +181,11 @@ func (a *app) newKeymap(saved map[string]string) *keymap {
 		}
 		extra = append(extra, c.command)
 	}
-	return newKeymap(a.prefs.Shortcuts, saved, extra...)
+	m := newKeymap(a.prefs.Shortcuts, saved, extra...)
+	for i := range extra {
+		m.suggest(len(shortcutCommands)+i, a.extensions.commands[i].shortcut)
+	}
+	return m
 }
 
 func (e event) stroke() string {

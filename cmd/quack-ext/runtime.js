@@ -210,6 +210,17 @@ function context(id, signal) {
       return r ? response(r) : undefined
     },
     async checkout({ remote, ref, branch }) { await own("git.checkout", { remote, ref, branch }) },
+    async select(selection) {
+      const list = Array.isArray(selection) ? selection : [selection]
+      need(list.length > 0 && list.every(v => v && v.start && v.end), "Pass a range or a list of ranges")
+      const at = p => ({ line: p.line, character: p.character })
+      await own("documents.select", { selections: list.map(v => ({ start: at(v.start), end: at(v.end) })) })
+    },
+    async run(command) {
+      const denied = native.quackCommand(String(command))
+      if (denied) throw new QuackError(denied.code, denied.message)
+      await own("quack.run", { command })
+    },
     async reviewPush() { await own("git.reviewPush", {}) },
   }
 }

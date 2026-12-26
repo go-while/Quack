@@ -180,9 +180,10 @@ type Range struct {
 }
 
 type Document struct {
-	Path      string `json:"path"`
-	Revision  string `json:"revision"`
-	Selection Range  `json:"selection"`
+	Path       string  `json:"path"`
+	Revision   string  `json:"revision"`
+	Selection  Range   `json:"selection"`
+	Selections []Range `json:"selections"` // with the main one first
 }
 
 type ReadDocument struct {

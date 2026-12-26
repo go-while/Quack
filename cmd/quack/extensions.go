@@ -67,9 +67,10 @@ func (x *installedExtension) grant() string {
 
 type extensionCommand struct {
 	command
-	ext  *installedExtension
-	id   string
-	view bool // show the view with this ID
+	shortcut string // suggested
+	ext      *installedExtension
+	id       string
+	view     bool // show the view with this ID
 }
 
 type extensionScan struct {
@@ -501,6 +502,32 @@ func (c *extensionClient) handle(m extbridge.Message) func(*app) {
 		}
 	case "ui.openExternal", "git.status", "git.checkout", "git.reviewPush", extbridge.Confirm, extbridge.Secret:
 		return c.handleService(m)
+	case "quack.run":
+		var q extbridge.RunQuack
+		if err := parse(&q); err != nil {
+			return refuse(err)
+		}
+		return func(a *app) {
+			if r := c.running(a, m, q.Run); r != nil {
+				c.reply(m.ID, nil, a.runForExtension(r, q.Command))
+			}
+		}
+	case "documents.select":
+		var q extbridge.Select
+		if err := parse(&q); err != nil {
+			return refuse(err)
+		}
+		if len(q.Selections) > extbridge.MaxSelections {
+			return refuse(extbridge.Errorf(extbridge.TooLarge, "There can be at most 1,000 selections"))
+		}
+		if len(q.Selections) == 0 {
+			return refuse(extbridge.Errorf(extbridge.InvalidArgument, "Pass at least one selection"))
+		}
+		return func(a *app) {
+			if r := c.running(a, m, q.Run); r != nil {
+				c.selectIn(a, r, m.ID, q.Selections)
+			}
+		}
 	case "documents.active":
 		return func(a *app) { c.activeDocument(a, m.ID) }
 	case "documents.read":
@@ -705,7 +732,9 @@ func (c *extensionClient) activeDocument(a *app, id uint64) {
 		return
 	}
 	d := t.doc
-	path, revision, root, caret := filepath.ToSlash(t.Name), a.extensionRevision(d), d.root, d.main()
+	path, revision, root := filepath.ToSlash(t.Name), a.extensionRevision(d), d.root
+	carets := slices.Clone(d.carets[max(0, len(d.carets)-extbridge.MaxSelections):])
+	slices.Reverse(carets) // the last one is the main one
 	if root.len() > extbridge.MaxText {
 		c.reply(id, nil, extbridge.Errorf(extbridge.TooLarge, path+" is over 1 MiB"))
 		return
@@ -715,9 +744,11 @@ func (c *extensionClient) activeDocument(a *app, id uint64) {
 		if err != nil {
 			return nil, err
 		}
-		return extbridge.Document{Path: path, Revision: revision, Selection: extbridge.Range{
-			Start: extensionPosition(text, caret.lo()), End: extensionPosition(text, caret.hi()),
-		}}, nil
+		list := make([]extbridge.Range, len(carets))
+		for i, c := range carets {
+			list[i] = extbridge.Range{Start: extensionPosition(text, c.lo()), End: extensionPosition(text, c.hi())}
+		}
+		return extbridge.Document{Path: path, Revision: revision, Selection: list[0], Selections: list}, nil
 	})
 }
 
@@ -891,20 +922,20 @@ func scanExtensions() (s extensionScan) {
 			x.source = v
 		}
 		s.installed = append(s.installed, x)
-		add := func(id, title string, view bool) {
+		add := func(id, title, shortcut string, view bool) {
 			name := m.Name + ": " + title
 			if names[name] {
 				s.problems = append(s.problems, m.ID+" · There already is a command "+name)
 				return
 			}
 			names[name] = true
-			s.commands = append(s.commands, extensionCommand{command{name: name}, x, id, view})
+			s.commands = append(s.commands, extensionCommand{command{name: name}, shortcut, x, id, view})
 		}
 		for _, id := range slices.Sorted(maps.Keys(m.Commands)) {
-			add(id, m.Commands[id].Title, false)
+			add(id, m.Commands[id].Title, m.Commands[id].Shortcut, false)
 		}
 		for _, id := range slices.Sorted(maps.Keys(m.Views)) {
-			add(id, "Show "+m.Views[id].Title, true)
+			add(id, "Show "+m.Views[id].Title, m.Views[id].Shortcut, true)
 		}
 	}
 	for i := range s.commands {

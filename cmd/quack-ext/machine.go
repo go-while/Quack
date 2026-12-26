@@ -197,6 +197,12 @@ func (m *machine) native() *goja.Object {
 		}
 		return ""
 	})
+	n.Set("quackCommand", func(id string) *goja.Object {
+		if err := m.manifest.Permissions.CheckCommand(id); err != nil {
+			return m.reject(err).ToObject(vm)
+		}
+		return nil
+	})
 	n.Set("hostPermitted", func(raw string) string {
 		if _, err := allowedURL(m.manifest, raw); err != nil {
 			return err.Error()
@@ -295,7 +301,7 @@ func (m *machine) allowed(method string) error {
 	p := m.manifest.Permissions
 	need := ""
 	switch method {
-	case "documents", "documents.active", "documents.read":
+	case "documents", "documents.active", "documents.read", "documents.select":
 		if p.Documents == "" {
 			need = `"documents": "read"`
 		}

@@ -147,11 +147,47 @@ declare module "quack" {
     checkout(options: { readonly remote: string; readonly ref: string; readonly branch: string }): Promise<void>
 
     /**
+     * Selects text in the current document, scrolls to it and moves the focus
+     * there. Of several selections, the first is the main one. An empty range
+     * is a caret. Needs `"documents": "read"`. At most 1,000 selections in a
+     * document of up to 1 MiB, without overlaps.
+     * @throws QuackError "NotFound" without a document, or "InvalidArgument"
+     * @example
+     * const doc = await documents.active()
+     * if (doc) await ctx.select({ start: { line: doc.selection.start.line, character: 0 }, end: doc.selection.end })
+     */
+    select(selection: Range | readonly Range[]): Promise<void>
+
+    /**
+     * Runs one of Quack's own commands, as the command palette would. List it
+     * in `"commands"` in permissions. Resolves once it has started: a save can
+     * still be running, and after a command that opens a field, such as
+     * "find", the other methods of `ctx` fail with "UserMoved".
+     * @throws QuackError "PermissionDenied", or "Failed" if it isn't available here
+     * @example
+     * await ctx.run("save")
+     */
+    run(command: QuackCommand): Promise<void>
+
+    /**
      * Shows Quack's review of what a push would send. Only the user can push.
      * Needs `"git": "checkout"`. Resolves at once, so end the command after it.
      */
     reviewPush(): Promise<void>
   }
+
+  /** The commands that `ctx.run` accepts. */
+  export type QuackCommand =
+    | "addCursorAbove" | "addCursorBelow" | "deleteLine" | "duplicateLineDown" | "duplicateLineUp" | "expandSelection"
+    | "find" | "findInProject" | "findNext" | "findPrevious" | "goBack" | "goForward" | "goToLastEdit" | "goToLine"
+    | "goToMatchingBracket" | "goToSymbol" | "indentWithSpaces" | "indentWithTabs" | "insertLineAbove"
+    | "insertLineBelow" | "joinLines" | "lastTab" | "lowercase" | "moveLineDown" | "moveLineUp" | "newTab"
+    | "nextChangedFile" | "nextGitChange" | "nextTab" | "previousChangedFile" | "previousGitChange" | "previousTab"
+    | "quickOpen" | "redo" | "reopenTab" | "replace" | "revealFile" | "save" | "saveAll" | "selectAll"
+    | "selectAllOccurrences" | "selectBrackets" | "selectLine" | "selectNextOccurrence" | "shrinkSelection"
+    | "sortLinesAscending" | "sortLinesDescending" | "splitSelection" | "switchTest" | "toggleBranchPanel"
+    | "toggleComment" | "toggleFileBlame" | "toggleGitView" | "toggleLineBlame" | "toggleProblems" | "toggleWordWrap"
+    | "trimWhitespace" | "undo" | "uppercase"
 
   export interface CommandHandler {
     run(ctx: CommandContext): Promise<void> | void
@@ -237,6 +273,8 @@ declare module "quack" {
     readonly revision: string
     /** The main selection. */
     readonly selection: Range
+    /** All selections, with the main one first. At most 1,000. */
+    readonly selections: readonly Range[]
   }
 
   export interface DocumentText {
@@ -429,7 +467,7 @@ declare module "quack" {
 
 /** Only in *.test.ts, run by `quack-ext test`. */
 declare module "quack/test" {
-  import type { GitStatus, Json, Login, Position, Range, ViewItem } from "quack"
+  import type { GitStatus, Json, Login, Position, QuackCommand, Range, ViewItem } from "quack"
 
   /** Adds a test. Each one gets a new extension and an empty fake editor. */
   export function test(name: string, run: () => void | Promise<void>): void
@@ -462,9 +500,13 @@ declare module "quack/test" {
 
   export const editor: {
     /** Opens a document or replaces its text, like typing would. It becomes the current tab by default. */
-    setDocument(path: string, text: string, options?: { readonly selection?: Range; readonly active?: boolean }): void
+    setDocument(path: string, text: string, options?: { readonly selection?: Range; readonly selections?: readonly Range[]; readonly active?: boolean }): void
     /** The text of an open document. */
     text(path: string): string
+    /** The selections of an open document, with the main one first. */
+    selections(path: string): readonly Range[]
+    /** What `ctx.run` ran, in order. The fake editor only records it. */
+    readonly ran: readonly QuackCommand[]
     /** Adds a file for `project.readFile`. */
     setFile(path: string, text: string): void
     /** Sets the response to a request, in place of an earlier one. A request without one fails the test. */

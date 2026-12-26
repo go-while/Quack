@@ -88,7 +88,7 @@ func diagnose(root string) error {
 				if k == "comma" {
 					k = ","
 				}
-				a.key(event{kind: evKey, key: k, ctrl: strings.Contains(arg, "ctrl+"), shift: strings.Contains(arg, "shift+")})
+				a.key(event{kind: evKey, key: k, ctrl: strings.Contains(arg, "ctrl+"), alt: strings.Contains(arg, "alt+"), shift: strings.Contains(arg, "shift+")})
 			case "type":
 				a.typed(arg)
 			case "click":

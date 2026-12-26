@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -463,6 +464,16 @@ func (a *app) askInstall() {
 	info("It can", extensionBasics)
 	for _, s := range p.Permissions.Describe() {
 		info("It can", s)
+	}
+	for _, id := range slices.Sorted(maps.Keys(p.Commands)) {
+		if v := p.Commands[id]; v.Shortcut != "" {
+			info("Shortcuts, if they are free", v.Shortcut+" · "+v.Title)
+		}
+	}
+	for _, id := range slices.Sorted(maps.Keys(p.Views)) {
+		if v := p.Views[id]; v.Shortcut != "" {
+			info("Shortcuts, if they are free", v.Shortcut+" · Show "+v.Title)
+		}
 	}
 	a.askMenu(choice(iconWarning, verb+" "+p.Name+"?", nil), list...)
 	a.picker.cancel = a.discardPackage
