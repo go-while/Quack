@@ -40,6 +40,9 @@ type settingToggle struct {
 }
 
 func (t settingToggle) height() int {
+	if t.id == showMinimap {
+		return toggleH + hintH + minimapGap
+	}
 	if t.hint != "" {
 		return toggleH + hintH
 	}
@@ -92,6 +95,7 @@ func (a *app) editorToggles() []settingToggle {
 		{wordWrapSetting, "Word wrap", "Continues long lines on the next row", a.prefs.WordWrap},
 		{indentGuides, "Indent guides", "Vertical lines that mark nested code", a.prefs.IndentGuides},
 		{smoothCaretBlink, "Smooth caret blinking", "Fades the text cursor in and out", a.prefs.SmoothCaretBlink},
+		{showMinimap, "Minimap", "File overview beside the code", a.prefs.Minimap},
 		{hideFindOnBlur, "Hide find/replace on blur", "Off keeps it open until you close it", !a.prefs.KeepFind},
 	}
 }
@@ -101,10 +105,6 @@ func (a *app) projectToggles() []settingToggle {
 		{enableLSP, "Language servers (LSP)", "Shows errors and hover details", a.prefs.EnableLSP},
 		{semanticHighlighting, "Semantic highlighting", "Colors names by their meaning", a.prefs.SemanticHighlighting},
 	}
-}
-
-func (a *app) minimapToggle() settingToggle {
-	return settingToggle{showMinimap, "Minimap", "File overview beside the code", a.prefs.Minimap}
 }
 
 func (a *app) fetchToggle() settingToggle {
@@ -127,7 +127,7 @@ func (a *app) settingsHeight(c settingsColumn) int {
 	case appearanceSettings:
 		return h + 162 + 2*fontsH + a.previewHeight()
 	case editorSettings:
-		return h + c.togglesH(a.editorToggles()) + a.minimapToggle().height() + minimapGap
+		return h + c.togglesH(a.editorToggles())
 	case shortcutSettings:
 		return h + a.shortcutsHeight(c)
 	case extensionsSettings:
@@ -281,14 +281,17 @@ func (a *app) appearanceSettings(c settingsColumn) (menu box) {
 
 func (a *app) editorSettings(c settingsColumn) {
 	a.settingToggles(&c, a.editorToggles())
+}
+
+func (a *app) minimapRow(b box, item settingToggle) {
 	// The width sits beside the switch it belongs to, above the hint.
-	item, mw := a.minimapToggle(), a.prefs.MinimapWidth
+	mw := a.prefs.MinimapWidth
 	hint := item.hint
 	item.hint = ""
 	w := 46 + a.width(&a.ui, item.label) + 16
-	a.toggleRow(box{c.x, c.y, w, 40}, item)
-	a.stepper(box{c.x + w, c.y + 1, 136, 38}, mapNarrower, "", strconv.Itoa(mw)+" px", item.on && mw > minMapWidth, item.on && mw < maxMapWidth)
-	a.toggleHint(box{c.x, c.y + minimapGap, c.w / c.columns, 40}, hint)
+	a.toggleRow(box{b.x, b.y, w, 40}, item)
+	a.stepper(box{b.x + w, b.y + 1, 136, 38}, mapNarrower, "", strconv.Itoa(mw)+" px", item.on && mw > minMapWidth, item.on && mw < maxMapWidth)
+	a.toggleHint(box{b.x, b.y + minimapGap, b.w, 40}, hint)
 }
 
 func (a *app) scrollingSettings(c settingsColumn) {
@@ -348,7 +351,9 @@ func (a *app) settingToggles(c *settingsColumn, items []settingToggle) {
 	w := c.w / c.columns
 	for i, item := range items {
 		b := box{c.x + i%c.columns*w, c.y, w, item.height() - 4}
-		if item.id == semanticHighlighting && !a.prefs.EnableLSP {
+		if item.id == showMinimap {
+			a.minimapRow(b, item)
+		} else if item.id == semanticHighlighting && !a.prefs.EnableLSP {
 			a.inactiveToggle(b, item)
 		} else {
 			a.toggleRow(b, item)
