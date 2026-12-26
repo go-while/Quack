@@ -8,6 +8,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -49,20 +50,8 @@ func generateSite(idx *registry.Index, root string) error {
 	if err != nil {
 		return err
 	}
-	const nav = `<nav aria-label="Project and appearance">`
-	if !bytes.Contains(home, []byte(`href="/extensions/"`)) {
-		if !bytes.Contains(home, []byte(nav)) {
-			return fmt.Errorf("homepage navigation not found")
-		}
-		const link = `
-        <a href="/extensions/" aria-label="Quack Extensions">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h5a3 3 0 1 1 6 0h5v5a3 3 0 1 0 0 6v5h-5a3 3 0 1 0-6 0H4v-5a3 3 0 1 1 0-6Z"/></svg>
-          <span>Extensions</span>
-        </a>`
-		home = bytes.Replace(home, []byte(nav), []byte(nav+link), 1)
-		if err := os.WriteFile(filepath.Join(root, "index.html"), home, 0644); err != nil {
-			return err
-		}
+	if err := updateNavigation(root, home, tmpl); err != nil {
+		return err
 	}
 	// Only this generated subtree is replaced, including any removed listings.
 	dir := filepath.Join(root, "extensions")
@@ -110,4 +99,35 @@ func generateSite(idx *registry.Index, root string) error {
 		return os.WriteFile(robots, []byte(strings.TrimRight(string(b), "\n")+"\n"+line+"\n"), 0644)
 	}
 	return nil
+}
+
+// Replace the generated link on existing sites as well as fresh checkouts.
+// Keep the surrounding hand-written homepage markup intact.
+func updateNavigation(root string, home []byte, tmpl *template.Template) error {
+	const nav = `<nav aria-label="Project and appearance">`
+	before, rest, ok := strings.Cut(string(home), nav)
+	menu, after, end := strings.Cut(rest, "</nav>")
+	if !ok || !end {
+		return fmt.Errorf("homepage navigation not found")
+	}
+	link := regexp.MustCompile(`(?s)\s*<a href="/extensions/"[^>]*>.*?</a>`)
+	menu = link.ReplaceAllString(menu, "")
+	const github = `<a href="https://github.com/QuackEditor/Quack"`
+	start := strings.Index(menu, github)
+	if start < 0 {
+		return fmt.Errorf("homepage GitHub link not found")
+	}
+	source, next, ok := strings.Cut(menu[start:], "</a>")
+	if !ok {
+		return fmt.Errorf("incomplete GitHub link")
+	}
+	var extension strings.Builder
+	if err := tmpl.ExecuteTemplate(&extension, "navigation", nil); err != nil {
+		return err
+	}
+	updated := before + nav + menu[:start] + source + "</a>" + extension.String() + next + "</nav>" + after
+	if updated == string(home) {
+		return nil
+	}
+	return os.WriteFile(filepath.Join(root, "index.html"), []byte(updated), 0644)
 }

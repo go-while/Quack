@@ -16,9 +16,18 @@
   <a href="/" aria-label="Quack home"><img width="112" height="28" src="/assets/icons/quack/in-app/wordmark.svg" alt="Quack"></a>
   <a class="publish" href="https://github.com/QuackEditor/extensions/issues/new?template=submit.yml">Publish an extension ↗</a>
 </header>
+{{/* Match iconExtension in cmd/quack/icons.go, in units of the tab radius. */}}
+{{define "extension-icon"}}<svg viewBox="-5.5 -5.5 11 11" aria-hidden="true">
+            <path transform="rotate(-45)" stroke="var(--teal)" stroke-width=".8" d="M-2-3H-1.4A.4.4 0 0 1-1-2.6V-2a1 1 0 0 0 2 0v-.6A.4.4 0 0 1 1.4-3H2a1 1 0 0 1 1 1v.6a.4.4 0 0 0 .4.4H4a1 1 0 0 1 0 2h-.6a.4.4 0 0 0-.4.4V2a1 1 0 0 1-1 1h-.6a.4.4 0 0 1-.4-.4V2a1 1 0 0 0-2 0v.6a.4.4 0 0 1-.4.4H-2a1 1 0 0 1-1-1v-.6a.4.4 0 0 0-.4-.4H-4a1 1 0 0 1 0-2h.6a.4.4 0 0 0 .4-.4V-2a1 1 0 0 1 1-1Z"/>
+          </svg>{{end}}
+{{define "navigation"}}
+        <a href="/extensions/" aria-label="Quack Extensions">
+          {{template "extension-icon"}}
+          <span>Extensions</span>
+        </a>{{end}}
 {{define "summary"}}
   <div class="summary">
-    {{if .Icon}}<img class="icon" loading="lazy" src="{{image .Icon}}" alt="">{{else}}<span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 5h5a3 3 0 1 1 6 0h5v5a3 3 0 1 0 0 6v5h-5a3 3 0 1 0-6 0H4v-5a3 3 0 1 1 0-6Z"/></svg></span>{{end}}
+    {{if .Icon}}<img class="icon" loading="lazy" src="{{image .Icon}}" alt="">{{else}}<span class="icon" aria-hidden="true">{{template "extension-icon"}}</span>{{end}}
     <div><strong>{{.Name}}</strong> <small>v{{.Version}}</small>
       <div class="meta">{{.Author}} · {{.Stars}} ★ · API {{.API}}</div>
     </div>

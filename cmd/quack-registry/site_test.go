@@ -14,7 +14,7 @@ import (
 
 func TestDirectory(t *testing.T) {
 	root := t.TempDir()
-	for path, value := range map[string]string{"index.html": `<nav aria-label="Project and appearance"></nav>`, "robots.txt": "User-agent: *\n"} {
+	for path, value := range map[string]string{"index.html": `<nav aria-label="Project and appearance"><a href="/extensions/">Old</a><a href="https://github.com/QuackEditor/Quack">GitHub</a><button>Support</button></nav>`, "robots.txt": "User-agent: *\n"} {
 		if err := os.WriteFile(filepath.Join(root, path), []byte(value), 0644); err != nil {
 			t.Fatal(err)
 		}
@@ -55,6 +55,11 @@ func TestDirectory(t *testing.T) {
 	}
 	if strings.Count(read("index.html"), "href=\"/extensions/\"") != 1 || strings.Count(read("robots.txt"), "extensions/sitemap.xml") != 1 || !strings.Contains(read("extensions/index.html"), "<option>Git</option>") {
 		t.Fatal("missing or duplicate navigation")
+	}
+	home := read("index.html")
+	if strings.Contains(home, ">Old<") || !strings.Contains(home, `rotate(-45)" stroke="var(--teal)"`) ||
+		strings.Index(home, "GitHub") > strings.Index(home, "/extensions/") || strings.Index(home, "/extensions/") > strings.Index(home, "Support") {
+		t.Fatal("expected GitHub, updated Extensions link, then Support")
 	}
 	idx.Extensions = nil
 	if err := generateSite(&idx, root); err != nil {
