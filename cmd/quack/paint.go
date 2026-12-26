@@ -44,6 +44,7 @@ type painter struct {
 	scale
 	w, h                       int
 	clip                       box
+	viewport                   box
 	clipInput, clipOutput      box
 	clipScale                  scale
 	clippedY                   bool
@@ -431,12 +432,32 @@ func (p *painter) exactWidth(f *face, s string) int {
 	}
 	return n
 }
+
+// Draw a control as a separate batch so its text, icons and edges all
+// scale together. The viewport origin is at the bottom left in OpenGL.
+func (p *painter) beginZoom(x, y int, zoom float64) {
+	p.splitFrame = true
+	p.flush(false)
+	w, h := p.win.pixelW, p.win.pixelH
+	p.viewport = box{
+		int(math.Round(float64(p.drawX(x)) * (1 - zoom))),
+		int(math.Round(float64(h-p.drawY(y)) * (1 - zoom))),
+		int(math.Round(float64(w) * zoom)),
+		int(math.Round(float64(h) * zoom)),
+	}
+}
+
+func (p *painter) endZoom() {
+	p.flush(false)
+	p.viewport = box{}
+}
+
 func (p *painter) flush(final bool) {
 	mask := final && p.win.alpha && p.win.frame != nil && p.win.frame.corners.mask != 0
 	if mask {
 		p.windowCorners()
 	}
-	p.win.batch(p.list, p.blink.fade, mask)
+	p.win.batch(p.list, p.blink.fade, mask, p.viewport)
 	p.list = p.list[:0]
 }
 func (p *painter) full() { p.clip = box{0, 0, p.w, p.h} }

@@ -19,6 +19,7 @@ const (
 	tipPad    = 20
 	tipHeader = 38
 	tipRow    = 28
+	tipIcon   = 34 // bulb and gap before the title
 )
 
 // A word or a shortcut, with a space before it unless it touches the last one.
@@ -204,34 +205,38 @@ func (a *app) chooseNextTip() bool {
 	return false
 }
 
+func tipHeight(rows int) int { return tipHeader + rows*tipRow + 12 }
+
 func (a *app) measureTip(width, height int) (box, []tipLine) {
-	const bottom = 12
-	if height < tipHeader+tipRow+bottom {
-		return box{}, nil
-	}
-	// Keep the width and center steady so the next click lands in the same place.
-	w := min(width, tipWidth+2*tipPad)
-	lines := a.tipLines(w-2*tipPad, (height-tipHeader-bottom)/tipRow)
+	lines := a.tipLines(min(width-2*tipPad, tipWidth), (height-tipHeight(0))/tipRow)
 	if len(lines) == 0 {
 		return box{}, nil
 	}
-	h := tipHeader + len(lines)*tipRow + bottom
-	if m := a.tipMotion; m != nil {
-		t := min(1.0, float64(m.elapsed)/float64(2*tipOut))
-		h = min(height, m.height+int(math.Round(float64(h-m.height)*t*t*(3-2*t))))
+	w := tipIcon + a.width(&a.strong, tipTitle)
+	for _, line := range lines {
+		w = max(w, line.width)
 	}
-	return box{w: w, h: h}, lines
+	w, h := w+2*tipPad, tipHeight(len(lines))
+	if m := a.tipMotion; m != nil {
+		// Only move the edges while both sentences are hidden.
+		t := tipEase(m.elapsed-tipOut+tipResize/2, tipResize)
+		w = m.from.w + int(math.Round(float64(w-m.from.w)*t))
+		h = m.from.h + int(math.Round(float64(h-m.from.h)*t))
+	}
+	return box{w: min(w, width), h: min(h, height)}, lines
 }
 
 const (
-	tipOut = 145 * time.Millisecond
-	tipIn  = 240 * time.Millisecond
+	tipPressed = .965
+	tipOut     = 90 * time.Millisecond
+	tipResize  = 64 * time.Millisecond // centered on the swap
+	tipIn      = 270 * time.Millisecond
 )
 
 type tipTransition struct {
 	start    time.Time
 	elapsed  time.Duration
-	height   int
+	from     box
 	previous []tipLine
 }
 
@@ -240,10 +245,9 @@ func (a *app) nextTip(now time.Time) {
 	if len(l.lines) == 0 || !a.chooseNextTip() {
 		return
 	}
-	// Count every click. If the old tip is still on its way out, just
-	// change the destination without replaying the departure.
+	// Count every click, even when the previous tip is still fading out.
 	if m := a.tipMotion; m == nil || m.elapsed >= tipOut {
-		a.tipMotion = &tipTransition{start: now, height: l.tip.h, previous: l.lines}
+		a.tipMotion = &tipTransition{start: now, from: l.tip, previous: l.lines}
 	}
 	a.paint = true
 }
@@ -265,16 +269,24 @@ func (a *app) animateTip(now time.Time) {
 	}
 }
 
-// Pull back a few pixels before leaving, then overshoot on the way in.
-// Reverse the same curve for the arrival, giving it a softer landing.
-func (m *tipTransition) bounce() (dy float64, fade uint8) {
-	t, distance := float64(m.elapsed)/float64(tipOut), -24.0
-	if m.elapsed >= tipOut {
-		t, distance = 1-float64(m.elapsed-tipOut)/float64(tipIn), 24
+func tipEase(elapsed, duration time.Duration) float64 {
+	t := max(0, min(1, float64(elapsed)/float64(duration)))
+	return t * t * (3 - 2*t)
+}
+
+// Sink a little further on release, then spring past full size and settle.
+// The old and new sentences trade places at the deepest point.
+func (m *tipTransition) bounce() (zoom float64, fade uint8) {
+	const depth = .06
+	if m.elapsed < tipOut {
+		zoom = tipPressed + (1-depth-tipPressed)*tipEase(m.elapsed, tipOut)
+		fade = uint8(255 * tipEase(m.elapsed, tipOut-tipResize/2))
+	} else {
+		t := float64(m.elapsed-tipOut) / float64(tipIn)
+		zoom = 1 - depth*(1-t)*(1-t)*math.Cos(3*math.Pi*t)
+		fade = uint8(255 * (1 - tipEase(m.elapsed-tipOut-tipResize/2, tipOut)))
 	}
-	s := math.Sin(math.Pi * t)
-	p := t*t*(3-2*t) - .56*s*s
-	return distance * p, uint8(255 * max(0.0, p))
+	return
 }
 
 // Match the duck's warm yellow, with a darker amber on light backgrounds.
@@ -293,39 +305,44 @@ func (a *app) drawTip(area box, lines []tipLine, over bool) {
 	edge, fill := a.bg.mix(accent, 44), a.bg.mix(accent, 10)
 	if over {
 		edge, fill = a.bg.mix(accent, 112), a.bg.mix(accent, 18)
-		if a.link.start == editorTip {
-			fill = a.bg.mix(accent, 30)
-		}
 	}
-	a.outlined(area, 14, edge, fill)
-	left := area.x + (area.w-a.width(&a.strong, tipTitle)-34)/2
-	a.icon(iconIdea, left+14, area.y+22, accent)
-	a.label(&a.strong, left+34, area.y+27, tipTitle, accent)
-	if over {
-		a.icon(iconRight, area.x+area.w-22, area.y+22, accent)
-	}
+	zoom, fade := 1.0, uint8(0)
 	if m := a.tipMotion; m != nil {
+		zoom, fade = m.bounce()
 		if m.elapsed < tipOut {
 			lines = m.previous
 		}
-		// Move the sentence and its keycaps together, keeping the heading still.
-		clip, shift := a.clip, a.shiftY
-		a.clip = box{area.x + 12, area.y + tipHeader - 2, area.w - 24, area.h - tipHeader - 1}
-		dy, fade := m.bounce()
-		a.shiftY.physical -= int(math.Round(dy * float64(a.scale)))
-		a.drawTipLines(area, lines)
-		a.shiftY = shift
-		a.fillBox(a.clip, fill.opacity(fade))
-		a.clip = clip
+	}
+	if over && a.link.start == editorTip {
+		zoom = min(zoom, tipPressed)
+		fill = a.bg.mix(accent, 30)
+	}
+	center := area.x + area.w/2
+	if math.Abs(zoom-1) > .001 {
+		// Scale the card around its heading without changing its click target.
+		a.beginZoom(center, area.y+22, zoom)
+		defer a.endZoom()
+	}
+	a.outlined(area, 14, edge, fill)
+	left := center - (a.width(&a.strong, tipTitle)+tipIcon)/2
+	a.icon(iconIdea, left+14, area.y+22, accent)
+	a.label(&a.strong, left+tipIcon, area.y+27, tipTitle, accent)
+	if fade == 255 {
 		return
 	}
+	clip := a.clip
+	a.clip = box{area.x + 12, area.y + tipHeader - 2, area.w - 24, area.h - tipHeader - 1}
 	a.drawTipLines(area, lines)
+	if fade > 0 {
+		a.fillBox(a.clip, fill.opacity(fade))
+	}
+	a.clip = clip
 }
 
 func (a *app) drawTipLines(area box, lines []tipLine) {
 	color := a.dim.mix(a.fg, 120)
 	for i, line := range lines {
-		x, mid := area.x+(area.w-line.width)/2, area.y+tipHeader+i*tipRow+tipRow/2
+		x, mid := area.x+area.w/2-line.width/2, area.y+tipHeader+i*tipRow+tipRow/2
 		for j, p := range line.parts {
 			if j > 0 {
 				x += a.tipSpace(line.parts[j-1], p)

@@ -81,7 +81,7 @@ func TestStartLayoutCentered(t *testing.T) {
 			last := l.actions[len(l.actions)-1]
 			end := last.y + last.h
 			if l.tip.h > 0 {
-				if l.tip.y <= end || l.tip.x < a.Width || l.tip.x+l.tip.w > a.w {
+				if l.tip.y <= end || l.tip.x < a.Width || l.tip.x+l.tip.w > a.w || l.tip.y+l.tip.h > a.h-statusHeight-12 {
 					t.Fatal("tip outside editor or overlapping actions", width, a.h, l.tip)
 				}
 				for _, line := range l.lines {
@@ -89,7 +89,12 @@ func TestStartLayoutCentered(t *testing.T) {
 						t.Fatal("tip too wide", width, line.width, l.tip)
 					}
 				}
-				end = l.tip.y + l.tip.h
+				// The stack is centered for two lines whenever they fit,
+				// independent of the tip drawn in that space.
+				end = l.tip.y + tipHeight(2)
+				if end > a.h-statusHeight-12 {
+					end = l.tip.y + tipHeight(1)
+				}
 			} else if a.h >= 590 {
 				t.Fatal("missing tip", width, a.h)
 			}
@@ -101,7 +106,7 @@ func TestStartLayoutCentered(t *testing.T) {
 	}
 }
 
-func TestStartLayoutFollowsTipHeight(t *testing.T) {
+func TestStartLayoutAnchorsTip(t *testing.T) {
 	a := scrollApp()
 	a.Tabs, a.root, a.h = nil, "/work/project", 590
 	a.tip = slices.IndexFunc(tips, func(parts []tipPart) bool {
@@ -110,8 +115,20 @@ func TestStartLayoutFollowsTipHeight(t *testing.T) {
 	wide := a.startLayout()
 	a.w = a.Width + 300
 	narrow := a.startLayout()
-	if len(wide.lines) != 1 || len(narrow.lines) != 2 || wide.duck.y-narrow.duck.y != tipRow/2 {
-		t.Fatal("the stack should move up by half a line when the tip wraps", wide, narrow)
+	if len(wide.lines) != 1 || len(narrow.lines) != 2 || narrow.tip.h-wide.tip.h != tipRow {
+		t.Fatal("expected the card to grow by one row", wide, narrow)
+	}
+	if wide.duck.y != narrow.duck.y || wide.tip.y != narrow.tip.y {
+		t.Fatal("the top of the card and the duck should stay put when the tip wraps", wide, narrow)
+	}
+	for _, l := range []startLayout{wide, narrow} {
+		w := tipIcon + a.width(&a.strong, tipTitle)
+		for _, line := range l.lines {
+			w = max(w, line.width)
+		}
+		if l.tip.w != w+2*tipPad {
+			t.Fatal("the sides should fit the widest line", l.tip.w, w)
+		}
 	}
 }
 
@@ -124,6 +141,9 @@ func TestTipClick(t *testing.T) {
 	a.mouse(event{kind: evMouse, x: x, y: y})
 	if a.win.cursor != cursorHand || a.editorRegion(x, b.y+b.h-5) != editorTip {
 		t.Fatal("the heading and body should both be clickable")
+	}
+	if a.editorRegion(b.x-1, y) == editorTip || a.editorRegion(b.x+b.w, y) == editorTip {
+		t.Fatal("the clickable area extends past the sides of the card")
 	}
 	first := a.tip
 	a.mouse(event{kind: evDown, button: 1, x: x, y: y})
@@ -138,7 +158,7 @@ func TestTipClick(t *testing.T) {
 	second, motion := a.tip, a.tipMotion
 	clickAt(a, x, b.y+b.h-10)
 	if a.tip == second || a.tip == first || a.tipMotion != motion {
-		t.Fatal("rapid click should advance without restarting the outgoing bounce")
+		t.Fatal("rapid click should advance without restarting the press")
 	}
 	a.animateTip(motion.start.Add(tipOut + tipIn))
 	if a.tipMotion != nil || a.animating() {
@@ -168,12 +188,15 @@ func TestTipShuffle(t *testing.T) {
 			if a.startLayout().tip != l.tip {
 				t.Fatal("card jumped on click")
 			}
-			now = now.Add(tipOut + tipIn)
-			a.animateTip(now)
-			b := a.startLayout().tip
-			if b.x != l.tip.x || b.w != l.tip.w || b.y+b.h/2 != l.tip.y+l.tip.h/2 {
-				t.Fatal("click target moved between tips", l.tip, b)
+			for _, elapsed := range []time.Duration{tipOut, tipOut + tipIn} {
+				a.animateTip(now.Add(elapsed))
+				next := a.startLayout()
+				if next.duck != l.duck || next.actions != l.actions || next.path != l.path ||
+					next.tip.y != l.tip.y || next.tip.x+next.tip.w/2 != l.tip.x+l.tip.w/2 {
+					t.Fatal("the stack or tip heading moved between tips", l.tip, next.tip)
+				}
 			}
+			now = now.Add(tipOut + tipIn)
 		}
 	}
 }
@@ -206,17 +229,23 @@ func TestTipShuffleSkipsUnavailable(t *testing.T) {
 }
 
 func TestTipBounce(t *testing.T) {
-	m := tipTransition{elapsed: tipOut / 3}
-	pull, _ := m.bounce()
-	m.elapsed = tipOut * 4 / 5
-	leave, fade := m.bounce()
-	m.elapsed = tipOut + tipIn/5
-	enter, _ := m.bounce()
-	m.elapsed = tipOut + tipIn*2/3
+	m := tipTransition{}
+	press, startFade := m.bounce()
+	m.elapsed = tipOut
+	deep, fade := m.bounce()
+	m.elapsed = tipOut + tipIn/3
 	spring, _ := m.bounce()
+	m.elapsed = tipOut + tipIn*2/3
+	settle, _ := m.bounce()
 	m.elapsed = tipOut + tipIn
 	end, dim := m.bounce()
-	if pull <= 0 || leave >= 0 || fade == 0 || enter <= 0 || spring >= 0 || end != 0 || dim != 0 {
-		t.Fatal("expected a pull back, exit, entrance, overshoot and rest", pull, leave, enter, spring, end)
+	if press >= 1 || startFade != 0 || deep >= press || fade != 255 || spring <= 1 || settle >= 1 || settle <= press || end != 1 || dim != 0 {
+		t.Fatal("expected a press, a recessed swap and a spring back to size", press, deep, spring, settle, end)
+	}
+	for _, elapsed := range []time.Duration{tipOut - tipResize/2, tipOut + tipResize/2} {
+		m.elapsed = elapsed
+		if _, fade := m.bounce(); fade != 255 {
+			t.Fatal("text visible while the card changes size", elapsed)
+		}
 	}
 }

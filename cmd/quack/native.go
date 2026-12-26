@@ -1130,12 +1130,21 @@ func (w *window) uploadMap(first int, pixels []byte) {
 	C.glTexSubImage2D(C.GL_TEXTURE_2D, 0, 0, C.int(first), mapCols, C.int(len(pixels)/mapStride), C.GL_RGBA, C.GL_UNSIGNED_BYTE, unsafe.Pointer(&pixels[0]))
 	C.glActiveTexture(C.GL_TEXTURE0)
 }
-func (w *window) batch(q []quad, fade float32, mask bool) {
+func (w *window) batch(q []quad, fade float32, mask bool, viewport box) {
 	width, height := w.pixelW, w.pixelH
 	if len(q) == 0 {
 		return
 	}
-	C.glViewport(0, 0, C.int(width), C.int(height))
+	if viewport.w == 0 {
+		C.glViewport(0, 0, C.int(width), C.int(height))
+	} else {
+		C.glViewport(C.int(viewport.x), C.int(viewport.y), C.int(viewport.w), C.int(viewport.h))
+		// Interpolate glyph masks only while drawing at a non-native scale.
+		C.glTexParameteri(C.GL_TEXTURE_2D, C.GL_TEXTURE_MIN_FILTER, C.GL_LINEAR)
+		C.glTexParameteri(C.GL_TEXTURE_2D, C.GL_TEXTURE_MAG_FILTER, C.GL_LINEAR)
+		defer C.glTexParameteri(C.GL_TEXTURE_2D, C.GL_TEXTURE_MIN_FILTER, C.GL_NEAREST)
+		defer C.glTexParameteri(C.GL_TEXTURE_2D, C.GL_TEXTURE_MAG_FILTER, C.GL_NEAREST)
+	}
 	C.glUniform2f(w.screen, C.float(width), C.float(height))
 	C.glBufferData(C.GL_ARRAY_BUFFER, C.GLsizeiptr(uintptr(len(q))*unsafe.Sizeof(q[0])), unsafe.Pointer(&q[0]), C.GL_STREAM_DRAW)
 	w.batchCount = C.GLsizei(len(q))
