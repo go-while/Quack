@@ -66,6 +66,9 @@ func (a *app) releaseLink(x, y int) {
 	switch {
 	case link.start != outsideEditor:
 		if a.editorRegion(x, y) != link.start {
+			if link.start == editorTip && a.tipMotion != nil && a.tipMotion.previous == nil {
+				a.tipMotion = nil
+			}
 			return
 		}
 		switch link.start {
@@ -79,6 +82,8 @@ func (a *app) releaseLink(x, y int) {
 			a.shortcutAction(event{key: "F", ctrl: true, shift: true})
 		case editorCommands:
 			a.openCommands()
+		case editorTip:
+			a.nextTip(time.Now())
 		}
 	case link.close != nil:
 		if b, ok := a.tabAt(x, y); ok && b.closeBox().has(x, y) && b.idx < len(a.Tabs) && a.Tabs[b.idx] == link.close {
@@ -102,7 +107,7 @@ func (a *app) releaseLink(x, y int) {
 type editorRegion uint8
 
 // Whether a click does something while no file is open.
-func (r editorRegion) starts() bool { return r >= editorDuck && r <= editorCommands }
+func (r editorRegion) starts() bool { return r >= editorDuck && r <= editorTip }
 
 const (
 	outsideEditor editorRegion = iota
@@ -112,6 +117,7 @@ const (
 	editorOpenFile
 	editorSearchProject
 	editorCommands
+	editorTip
 	editorText
 	editorMinimap
 	editorScrollbar
@@ -134,6 +140,9 @@ func (a *app) editorRegion(x, y int) editorRegion {
 			}
 			if l.path.has(x, y) {
 				return editorRootPath
+			}
+			if l.tip.has(x, y) {
+				return editorTip
 			}
 			for i, v := range startActions {
 				if l.actions[i].has(x, y) {
@@ -930,6 +939,9 @@ func (a *app) mouse(e event) {
 	region := a.editorRegion(x, y)
 	if e.button == 1 && region.starts() {
 		a.link.start = region
+		if region == editorTip {
+			a.pressTip(time.Now())
+		}
 		return
 	}
 	if e.button == 1 && region == editorText {

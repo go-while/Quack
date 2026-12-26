@@ -54,12 +54,21 @@ func (a *app) startLayout() startLayout {
 		}
 	}
 	h := head + rows
-	l.tip, l.lines = a.measureTip(width-2*margin, room-h-tipGap)
-	if l.tip.h > 0 {
-		h += tipGap + l.tip.h
-	}
-
 	y := top + (height-h)/2
+	// Center around the usual two-line tip, even when the current tip is
+	// shorter. Extra lines in a narrow window can grow into the space below.
+	if available := room - h - tipGap; available >= tipHeight(1) {
+		reserve := tipHeight(2)
+		if available < reserve {
+			reserve = tipHeight(1)
+		}
+		tipY := top + (height+h+tipGap-reserve)/2
+		l.tip, l.lines = a.measureTip(width-2*margin, top+height-margin-tipY)
+		if l.tip.h > 0 {
+			l.tip.x, l.tip.y = x-l.tip.w/2, tipY
+			y = tipY - tipGap - h
+		}
+	}
 	l.duck = box{x - projectDuckSize/2, y, projectDuckSize, projectDuckSize}
 	if l.pathText != "" {
 		w := a.width(&a.ui, l.pathText)
@@ -69,10 +78,17 @@ func (a *app) startLayout() startLayout {
 	for i := range l.actions {
 		l.actions[i] = box{x - w/2, y + head + i*actionRow, w, actionRow}
 	}
-	if l.tip.h > 0 {
-		l.tip.x, l.tip.y = x-l.tip.w/2, y+h-l.tip.h
-	}
 	return l
+}
+
+// Closing a tab or resizing the tip can move a target under a still pointer.
+func (a *app) startCursor() {
+	r := a.editorRegion(a.mx, a.my)
+	if r == editorEmpty {
+		a.win.pointer(cursorArrow)
+	} else if r.starts() {
+		a.win.pointer(cursorHand)
+	}
 }
 
 func (a *app) drawStart() {
@@ -103,7 +119,7 @@ func (a *app) drawStart() {
 			a.icon(v.icon, b.x+19, b.y+b.h/2, a.toolInk(over, false))
 		}
 	}
-	a.drawTip(l.tip, l.lines)
+	a.drawTip(l.tip, l.lines, region == editorTip)
 }
 
 // The copy icon belongs to the target, but the path stays centered without it.

@@ -983,7 +983,7 @@ const vertexShader = `#version 330 core
 layout(location=0) in vec4 rect;
 layout(location=1) in vec2 origin;
 layout(location=2) in uint tint;
-uniform vec2 screen;
+uniform vec4 screen; // size in pixels and origin in clip coordinates
 uniform float caretFade;
 out vec2 uv;
 flat out vec4 ink;
@@ -994,7 +994,7 @@ void main(){
  // fractional height when scrolling past the end is enabled.
  if(origin.x==-2. && origin.y<0.) size.y+=size.y/float((tint&65535u)-1u);
  vec2 d=vec2(gl_VertexID & 1,gl_VertexID >> 1)*size;
- gl_Position=vec4((rect.xy+d)/screen*vec2(2,-2)+vec2(-1,1),0,1);
+ gl_Position=vec4((rect.xy+d)/screen.xy*vec2(2,-2)+screen.zw,0,1);
  uv=(origin+d)/1024.;
  kind=origin.x<0. ? 1 : (origin.x>=1024. ? 2 : 0);
  ink=vec4((tint>>16u)&255u,(tint>>8u)&255u,tint&255u,255u-(tint>>24u))/255.;
@@ -1135,13 +1135,24 @@ func (w *window) uploadMap(first int, pixels []byte) {
 	C.glTexSubImage2D(C.GL_TEXTURE_2D, 0, 0, C.int(first), mapCols, C.int(len(pixels)/mapStride), C.GL_RGBA, C.GL_UNSIGNED_BYTE, unsafe.Pointer(&pixels[0]))
 	C.glActiveTexture(C.GL_TEXTURE0)
 }
-func (w *window) batch(q []quad, fade float32, mask bool) {
-	width, height := w.pixelW, w.pixelH
+func (w *window) batch(q []quad, fade float32, mask bool, zoom batchZoom) {
 	if len(q) == 0 {
 		return
 	}
-	C.glViewport(0, 0, C.int(width), C.int(height))
-	C.glUniform2f(w.screen, C.float(width), C.float(height))
+	C.glViewport(0, 0, C.int(w.pixelW), C.int(w.pixelH))
+	width, height := float64(w.pixelW), float64(w.pixelH)
+	x, y := -1.0, 1.0
+	if zoom.sx != 0 {
+		x += 2 * zoom.x * (1 - zoom.sx) / width
+		y -= 2 * zoom.y * (1 - zoom.sy) / height
+		width, height = width/zoom.sx, height/zoom.sy
+		// Interpolate glyph masks only while drawing at a non-native scale.
+		C.glTexParameteri(C.GL_TEXTURE_2D, C.GL_TEXTURE_MIN_FILTER, C.GL_LINEAR)
+		C.glTexParameteri(C.GL_TEXTURE_2D, C.GL_TEXTURE_MAG_FILTER, C.GL_LINEAR)
+		defer C.glTexParameteri(C.GL_TEXTURE_2D, C.GL_TEXTURE_MIN_FILTER, C.GL_NEAREST)
+		defer C.glTexParameteri(C.GL_TEXTURE_2D, C.GL_TEXTURE_MAG_FILTER, C.GL_NEAREST)
+	}
+	C.glUniform4f(w.screen, C.float(width), C.float(height), C.float(x), C.float(y))
 	C.glBufferData(C.GL_ARRAY_BUFFER, C.GLsizeiptr(uintptr(len(q))*unsafe.Sizeof(q[0])), unsafe.Pointer(&q[0]), C.GL_STREAM_DRAW)
 	w.batchCount = C.GLsizei(len(q))
 	w.batchMask = mask

@@ -22,6 +22,7 @@
  X(void, Uniform1i, (GLint l, GLint v), (l,v)) \
  X(void, Uniform1f, (GLint l, GLfloat v), (l,v)) \
  X(void, Uniform2f, (GLint l, GLfloat x, GLfloat y), (l,x,y)) \
+ X(void, Uniform4f, (GLint l, GLfloat x, GLfloat y, GLfloat z, GLfloat w), (l,x,y,z,w)) \
  X(void, GenVertexArrays, (GLsizei n, GLuint *a), (n,a)) \
  X(void, BindVertexArray, (GLuint a), (a)) \
  X(void, GenBuffers, (GLsizei n, GLuint *a), (n,a)) \

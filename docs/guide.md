@@ -29,7 +29,7 @@ Open the command palette with `Ctrl+Shift+P` and choose **Switch Project** to cl
 
 With no file open, click the duck in the center of the editor to switch projects, or the project path below it to copy the path. You can also right-click the title bar duck and choose **Switch Project** or **New Window**. Middle-click the title bar duck to open a new window, or drag it to move the current window.
 
-Below the duck, **Did you know?** shows a random tip each time you open a project. Its keys follow your [keyboard mode](#keyboard-mode) and [custom shortcuts](#custom-shortcuts). To add or change a tip, edit [tips.txt](../cmd/quack/tips.txt).
+Click anywhere on the **Did you know?** card below the duck for another tip. Quack shuffles the tips when you open a project and shows each available tip once before reshuffling. The keys follow your [keyboard mode](#keyboard-mode) and [custom shortcuts](#custom-shortcuts). To add or change a tip, edit [tips.txt](../cmd/quack/tips.txt).
 
 The welcome pond uses your theme and keeps moving while the window has focus, even without mouse or keyboard input. It pauses when Quack loses focus, a dialog opens or a project is opening. On detected software renderers, the pond stays still. Opening a file or folder directly skips the pond entirely.
 

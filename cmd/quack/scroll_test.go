@@ -17,8 +17,8 @@ func scrollApp() *app {
 		entries: make([]entry, 100),
 	}
 	// Context menus measure their labels, even without loaded fonts.
-	a.ui.glyphs, a.small.glyphs = map[rune]glyph{}, map[rune]glyph{}
-	for _, f := range []*face{&a.ui, &a.small} {
+	for _, f := range []*face{&a.ui, &a.small, &a.strong} {
+		f.glyphs = map[rune]glyph{}
 		for r := ' '; r <= '~'; r++ {
 			f.glyphs[r] = glyph{advance: 6}
 		}

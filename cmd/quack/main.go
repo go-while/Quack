@@ -276,7 +276,7 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 			a.quit, a.closeProject, a.restart = false, false, ""
 		}
 		now := time.Now()
-		if win.scrollClock.ready(now, a.scrolling() || !a.tabRow.last.IsZero()) {
+		if win.scrollClock.ready(now, a.animating()) {
 			a.paintFrame(now)
 			if e, ok := a.settleRelease(); ok {
 				a.queued = slices.Insert(a.queued, 0, e)
