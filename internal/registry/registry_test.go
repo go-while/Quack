@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/QuackEditor/Quack/internal/lspbridge"
 )
 
 func TestIndex(t *testing.T) {
@@ -59,5 +61,23 @@ func TestInstallLink(t *testing.T) {
 		if _, err := ParseInstall(bad); err == nil {
 			t.Errorf("accepted %s", bad)
 		}
+	}
+}
+
+func TestReadmeRuns(t *testing.T) {
+	e := Entry{Readme: "é a"}
+	for _, runs := range [][]lspbridge.HoverRun{
+		{{Start: -1, End: 3}}, {{Start: 0, End: 1}}, {{Start: 1, End: 2}}, {{Start: 0, End: 5}},
+		{{Start: 0, End: 3}, {Start: 2, End: 4}}, {{Start: 0, End: 4, URL: "file:///etc/test"}},
+		{{Start: 0, End: 4, URL: "https://bad@example.com/"}}, {{Start: 0, End: 4, Level: 7}},
+	} {
+		e.ReadmeRuns = runs
+		if e.validReadmeRuns() {
+			t.Error("accepted invalid runs", runs)
+		}
+	}
+	e.ReadmeRuns = []lspbridge.HoverRun{{Start: 0, End: 2, URL: "https://example.com/doc?lang=fr#ici"}}
+	if !e.validReadmeRuns() || e.ReadmeLines()[0].Parts[0].Text != "é" {
+		t.Fatal(e)
 	}
 }

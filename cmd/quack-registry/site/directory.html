@@ -8,8 +8,8 @@
   <link rel="canonical" href="https://quackeditor.com/extensions/{{.Path}}">
   <link rel="icon" href="/favicon.ico">
   <link rel="stylesheet" href="/style.css">
-  <link rel="stylesheet" href="/extensions/directory.css">
-  <script src="/extensions/directory.js" defer></script>
+  <link rel="stylesheet" href="{{asset "directory.css"}}">
+  <script src="{{asset "directory.js"}}" defer></script>
 </head>
 <body>
 <header>
@@ -37,6 +37,26 @@
 {{define "description"}}
   <p>{{.Description}}</p>
   {{range .Categories}}<span class="category">{{.}}</span>{{end}}
+{{end}}
+{{define "inlines"}}{{range .}}{{if .URL}}<a href="{{.URL}}">{{end}}{{if .Bold}}<strong>{{end}}{{if .Italic}}<em>{{end}}{{if .Strike}}<del>{{end}}{{if .Code}}<code>{{end}}{{.Text}}{{if .Code}}</code>{{end}}{{if .Strike}}</del>{{end}}{{if .Italic}}</em>{{end}}{{if .Bold}}</strong>{{end}}{{if .URL}}</a>{{end}}{{end}}{{end}}
+{{define "readme"}}
+  <section class="readme" aria-label="README">
+    {{range .ReadmeLines}}
+      {{if eq .Kind "heading"}}<h2>{{template "inlines" .Parts}}</h2>
+      {{else if eq .Kind "subheading"}}<h3>{{template "inlines" .Parts}}</h3>
+      {{else if eq .Kind "minor"}}<h4>{{template "inlines" .Parts}}</h4>
+      {{else if eq .Kind "code"}}<pre><code>{{template "inlines" .Parts}}</code></pre>
+      {{else if eq .Kind "quote"}}<blockquote>{{template "inlines" .Parts}}</blockquote>
+      {{else if eq .Kind "rule"}}<hr>
+      {{else if eq .Kind "item"}}
+        {{if .First}}<ul>{{end}}<li>{{template "inlines" .Parts}}</li>{{if .Last}}</ul>{{end}}
+      {{else if eq .Kind "table"}}
+        {{if .First}}<div class="table-wrap"><table>{{end}}
+        <tr>{{$header := .First}}{{range .Cells}}{{if $header}}<th scope="col">{{template "inlines" .}}</th>{{else}}<td>{{template "inlines" .}}</td>{{end}}{{end}}</tr>
+        {{if .Last}}</table></div>{{end}}
+      {{else if ne .Kind "space"}}<p>{{template "inlines" .Parts}}</p>{{end}}
+    {{end}}
+  </section>
 {{end}}
 {{with .Detail}}
 <a href="/extensions/">← Quack Extensions</a>
@@ -74,12 +94,19 @@
   <p class="installation meta">Extensions run third-party code. Review the source and permissions in Quack before installing.</p>
   {{if .Screenshots}}
     <h2>Screenshots</h2>
-    {{range .Screenshots}}
-      {{$hi := index $.Detail.Screenshots2x .}}
-      <a href="{{image (or $hi .)}}"><img loading="lazy" class="shot" src="{{image .}}"{{if $hi}} srcset="{{image $hi}} 2x"{{end}} alt="Extension screenshot"></a>
+    {{range $n, $hash := .Screenshots}}
+      {{$source := image (or (index $.Detail.Screenshots2x $hash) $hash)}}
+      <a class="preview" href="{{$source}}"><img loading="lazy" class="shot" src="{{$source}}" alt="{{$.Detail.Name}} screenshot {{inc $n}}"></a>
     {{end}}
+    <dialog id="screenshot" aria-label="Screenshot viewer">
+      <div class="viewer-tools">
+        <button class="zoom">Fit to window</button>
+        <button class="close" aria-label="Close screenshot"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg></button>
+      </div>
+      <div class="viewport" tabindex="0"><img alt=""></div>
+    </dialog>
   {{end}}
-  {{if .Readme}}<h2>README</h2><div class="readme">{{.Readme}}</div>{{end}}
+  {{if .Readme}}{{template "readme" .}}{{end}}
 </article>
 {{else}}
 <h1>Quack Extensions</h1>

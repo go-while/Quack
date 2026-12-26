@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/QuackEditor/Quack/internal/extbridge"
+	"github.com/QuackEditor/Quack/internal/lspbridge"
 )
 
 const (
@@ -31,23 +32,24 @@ type Index struct {
 }
 
 type Entry struct {
-	ID            string            `json:"id"`
-	Name          string            `json:"name"`
-	Version       string            `json:"version"`
-	API           int               `json:"api"`
-	Description   string            `json:"description"`
-	Author        string            `json:"author"`
-	License       string            `json:"license"`
-	Categories    []string          `json:"categories"`
-	Repository    string            `json:"repository"`
-	Issues        string            `json:"issues,omitempty"`
-	Commit        string            `json:"commit"`
-	Tag           string            `json:"tag,omitempty"`
-	Stars         int               `json:"stars,omitempty"`
-	Readme        string            `json:"readme,omitempty"` // inert text, including newlines
-	Icon          string            `json:"icon,omitempty"`   // sha256 of a PNG in images/
-	Screenshots   []string          `json:"screenshots,omitempty"`
-	Screenshots2x map[string]string `json:"screenshots2x,omitempty"` // normal digest to high-resolution digest
+	ID            string               `json:"id"`
+	Name          string               `json:"name"`
+	Version       string               `json:"version"`
+	API           int                  `json:"api"`
+	Description   string               `json:"description"`
+	Author        string               `json:"author"`
+	License       string               `json:"license"`
+	Categories    []string             `json:"categories"`
+	Repository    string               `json:"repository"`
+	Issues        string               `json:"issues,omitempty"`
+	Commit        string               `json:"commit"`
+	Tag           string               `json:"tag,omitempty"`
+	Stars         int                  `json:"stars,omitempty"`
+	Readme        string               `json:"readme,omitempty"` // inert text, including newlines
+	ReadmeRuns    []lspbridge.HoverRun `json:"readmeRuns,omitempty"`
+	Icon          string               `json:"icon,omitempty"` // sha256 of a PNG in images/
+	Screenshots   []string             `json:"screenshots,omitempty"`
+	Screenshots2x map[string]string    `json:"screenshots2x,omitempty"` // normal digest to high-resolution digest
 }
 
 var (
@@ -146,7 +148,7 @@ func (e Entry) valid() bool {
 			return false
 		}
 	}
-	return !strings.ContainsFunc(e.Readme, func(r rune) bool { return r != '\n' && unsafe(r) })
+	return e.validReadmeRuns() && !strings.ContainsFunc(e.Readme, func(r rune) bool { return r != '\n' && unsafe(r) })
 }
 
 // Reject a broken refresh as a unit so it cannot evict a good disk cache.

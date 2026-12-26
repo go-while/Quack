@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"embed"
 	"fmt"
 	"html/template"
@@ -26,7 +27,18 @@ type page struct {
 }
 
 func generateSite(idx *registry.Index, root string) error {
+	// Keep the HTML and assets in sync when a browser has the previous release cached.
+	assets := make(map[string]string)
+	for _, name := range []string{"directory.css", "directory.js"} {
+		b, err := site.ReadFile("site/" + name)
+		if err != nil {
+			return err
+		}
+		assets[name] = fmt.Sprintf("/extensions/%s?v=%.8x", name, sha256.Sum256(b))
+	}
 	tmpl, err := template.New("directory.html").Funcs(template.FuncMap{
+		"inc":     func(i int) int { return i + 1 },
+		"asset":   func(name string) string { return assets[name] },
 		"install": func(e registry.Entry) template.URL { return template.URL(e.InstallURL()) },
 		"image": func(hash string) string {
 			return "/extensions/images/" + hash + ".png"
@@ -76,7 +88,7 @@ func generateSite(idx *registry.Index, root string) error {
 		}
 		fmt.Fprintf(&sitemap, "  <url><loc>https://quackeditor.com/extensions/%s</loc></url>\n", p.Path)
 	}
-	for _, name := range []string{"directory.css", "directory.js"} {
+	for name := range assets {
 		b, err := site.ReadFile("site/" + name)
 		if err != nil {
 			return err

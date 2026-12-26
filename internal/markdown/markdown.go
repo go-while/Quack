@@ -21,7 +21,13 @@ var parser = goldmark.New(goldmark.WithExtensions(extension.GFM)).Parser()
 
 // Page renders a whole document, with space between its blocks.
 func Page(source string) lspbridge.HoverContent {
-	w := Writer{Spaced: true}
+	return PageWithBase(source, nil)
+}
+
+// PageWithBase can resolve repository-relative README links against the
+// pinned source tree. Normal extension pages have no implicit origin.
+func PageWithBase(source string, base *url.URL) lspbridge.HoverContent {
+	w := Writer{Spaced: true, base: base}
 	w.Markdown(strings.ReplaceAll(source, "\r\n", "\n"))
 	return w.Result()
 }
@@ -39,6 +45,7 @@ func (w *Writer) Result() lspbridge.HoverContent {
 }
 
 type Writer struct {
+	base    *url.URL
 	text    strings.Builder
 	Content lspbridge.HoverContent
 	Newline bool // before the next text
@@ -79,6 +86,12 @@ func markdownText(b []byte) string {
 func (w *Writer) link(dest []byte) string {
 	raw := markdownText(dest)
 	u, err := url.Parse(raw)
+	if err == nil && w.base != nil && !u.IsAbs() && u.Host == "" && u.Path != "" && !strings.HasPrefix(u.Path, "/") {
+		target := w.base.ResolveReference(u)
+		if strings.HasPrefix(target.Path, w.base.Path) {
+			u, raw = target, target.String()
+		}
+	}
 	if err != nil || u.Hostname() == "" || u.User != nil || u.Scheme != "http" && u.Scheme != "https" {
 		return ""
 	}
@@ -126,6 +139,7 @@ func (w *Writer) node(n ast.Node, src []byte, run lspbridge.HoverRun, depth int)
 		}
 	case *ast.Heading:
 		run.Style |= lspbridge.Heading | lspbridge.Strong
+		run.Level = v.Level
 	case *ast.Blockquote:
 		run.Style |= lspbridge.Quote
 	case *ast.ThematicBreak:
