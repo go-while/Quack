@@ -396,6 +396,9 @@ func (a *app) mouse(e event) {
 					a.toggleSearch(f.id)
 				}
 			}
+			if a.finder.selection {
+				a.dialogAction(dismissPanel)
+			}
 			a.focus = "search"
 			return
 		}

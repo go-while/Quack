@@ -67,6 +67,28 @@ func TestReplaceWithinSelection(t *testing.T) {
 	}
 }
 
+func TestSidebarFilterClosesSelectionReplace(t *testing.T) {
+	a := previewApp(t)
+	a.h = 600
+	a.open("a.go")
+	d := a.doc()
+	d.root = tiny("a a a a")
+	d.set(cursor{5, 2})
+	a.search.set("a")
+	press(a, "R", ctrl|alt)
+	a.typed("a")
+	a.replacement.set("b")
+	f := a.searchFilters()
+	clickAt(a, f.x+5, f.y+5)
+	press(a, "Return", 0)
+	if contents(d.root) != "a a a a" {
+		t.Fatal("Enter after sidebar filter click ran Replace All in Selection", contents(d.root))
+	}
+	if a.dialog != "" || a.finder.selection || a.focus != "search" {
+		t.Fatal("selection dialog stayed open", a.dialog, a.finder.selection, a.focus)
+	}
+}
+
 func TestSidebarPreservesFindMode(t *testing.T) {
 	for _, focus := range []string{"tree", "search"} {
 		t.Run(focus, func(t *testing.T) {
