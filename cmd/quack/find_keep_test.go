@@ -220,3 +220,35 @@ func TestKeepFindSelection(t *testing.T) {
 		t.Fatal("prior kept panel returned", a.dialog, a.finder.selection, a.kept)
 	}
 }
+
+func TestFindClosesAfterPaletteCommand(t *testing.T) {
+	for _, mode := range []string{"find", "replace", "selection"} {
+		a := keyApp(t, regularMode, "abc abc")
+		a.h = 600
+		if mode == "selection" {
+			a.doc().set(cursor{0, 3})
+			press(a, "R", ctrl|alt)
+		} else {
+			a.prompt(mode)
+		}
+		a.openCommands()
+		a.picker.field.set("Toggle Word Wrap")
+		a.filterCommands()
+		a.finishCommands(true)
+		// Next key must not panic with nil a.form().
+		press(a, "Left", 0)
+		if a.findOpen() || a.finder.selection || a.focus != "code" {
+			t.Fatal(mode, "dialog stayed open after palette command", a.dialog, a.finder.selection, a.focus)
+		}
+	}
+	// Cancelling the palette after syncFind closed a transient dialog does not restore focus to "dialog".
+	a := keyApp(t, regularMode, "abc")
+	a.h = 600
+	a.prompt("find")
+	a.openCommands()
+	a.syncFind()
+	a.finishCommands(false)
+	if a.focus != "code" {
+		t.Fatal("focus restored to closed dialog", a.focus)
+	}
+}

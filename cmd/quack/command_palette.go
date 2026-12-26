@@ -253,6 +253,9 @@ func (a *app) finishCommands(run bool) {
 	a.picker = nil
 	a.drag = ""
 	a.focus = p.focus
+	if (a.focus == "dialog" || a.focus == "replacement") && a.dialog == "" {
+		a.focus = "code"
+	}
 	a.paint = true
 	if !run && p.auth != nil {
 		p.auth.reply <- ""

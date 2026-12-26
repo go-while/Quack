@@ -37,21 +37,24 @@ func (a *app) findOpen() bool { return a.findMode() != "" }
 // Remember an open Find before anything can hide it, and bring its text back
 // after another dialog used the field.
 func (a *app) syncFind() {
+	if a.findFocused() && (!a.prefs.KeepFind || a.finder.selection) {
+		if !a.prefs.KeepFind {
+			a.kept = nil
+		}
+		if a.focus != "dialog" && a.focus != "replacement" && a.focus != "search" {
+			a.recordFind()
+			a.kept = nil
+			a.finder.selection = false
+			a.finder.summary = findSummary{}
+			a.dialog = ""
+		}
+		return
+	}
 	if !a.prefs.KeepFind {
 		a.kept = nil
 		return
 	}
 	if a.findFocused() {
-		if a.finder.selection {
-			if a.focus != "dialog" && a.focus != "replacement" && a.focus != "search" {
-				a.recordFind()
-				a.kept = nil
-				a.finder.selection = false
-				a.finder.summary = findSummary{}
-				a.dialog = ""
-			}
-			return
-		}
 		a.keepFind()
 		if a.focus != "dialog" && a.focus != "replacement" && a.focus != "search" {
 			a.dialog = ""
