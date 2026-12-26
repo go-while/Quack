@@ -229,6 +229,48 @@ func (a *app) blameWidth(d *document) int {
 	return min(156, max(66, w/4))
 }
 
+const (
+	blameGap = 24
+	blamePad = 4
+)
+
+func (e attribution) authorAge() (string, string) {
+	if e.id == "" {
+		return "Uncommitted", ""
+	}
+	return authorName(e.author, e.email), historyAge(time.Now().Unix() - e.when)
+}
+
+func (e attribution) inlineLabel() string {
+	label, age := e.authorAge()
+	if age != "" {
+		label += " · " + age + " · " + e.subject
+	}
+	return label
+}
+
+// Only the annotated line extends the horizontal range. Keep its last
+// character on screen even when the subject is wider than the pane.
+func (a *app) inlineBlameColumns(d *document, space int) int {
+	if d.readOnly || d.root == nil || d.root != a.blame.key.root || d != a.doc() {
+		return 0
+	}
+	line := d.root.prefix(d.main().Head).lines
+	entry, ok := a.blame.rows[line]
+	if !ok {
+		return 0
+	}
+	if c := a.lsp; c != nil && c.diagnostics.doc == d && c.diagnostics.version == d.version && c.diagnostics.rows[line] != nil {
+		return 0
+	}
+	end, _ := d.root.xy(d.root.end(line), d.indent.size())
+	width := blameGap + a.width(&a.small, entry.inlineLabel()) + blamePad
+	if entry.id != "" && a.prefs.GitAvatars != avatarOff {
+		width += avatarSize + 5
+	}
+	return end + min((width+a.cw-1)/a.cw, space/a.cw-1)
+}
+
 func (a *app) drawBlame(d *document, line, y, edge, end, right int, inline bool) {
 	b := &a.blame
 	if d.readOnly || b.key.root != d.root {
@@ -238,12 +280,8 @@ func (a *app) drawBlame(d *document, line, y, edge, end, right int, inline bool)
 	if !ok {
 		return
 	}
-	label, age := "Uncommitted", ""
-	if entry.id != "" {
-		label = authorName(entry.author, entry.email)
-		age = historyAge(time.Now().Unix() - entry.when)
-	}
 	if width := a.blameWidth(d); width > 0 {
+		label, age := entry.authorAge()
 		x := edge + 7
 		a.fill(edge+width-1, y, 1, a.lh, a.border)
 		size := width - 14
@@ -260,18 +298,15 @@ func (a *app) drawBlame(d *document, line, y, edge, end, right int, inline bool)
 			b.hits = append(b.hits, blameHit{box{x, y, width - 14, a.lh}, entry})
 		}
 	}
-	if !inline || end+60 > right {
+	if !inline {
 		return
 	}
-	x := max(edge+a.documentGutter(d), end+24)
+	x := max(edge+a.documentGutter(d), end+blameGap)
 	if x+36 >= right {
 		return
 	}
-	if entry.id != "" {
-		label += " · " + age + " · " + entry.subject
-	}
 	textX := a.drawAvatar(x, y+a.lh/2, a.lh, entry.author, entry.email, entry.id)
-	x1 := a.note(textX, y+a.lh/2+4, a.fitName(&a.small, label, right-textX-4), a.dim)
+	x1 := a.note(textX, y+a.lh/2+4, a.fitName(&a.small, entry.inlineLabel(), right-textX-blamePad), a.dim)
 	if entry.id != "" && x1 > x {
 		b.hits = append(b.hits, blameHit{box{x, y, x1 - x, a.lh}, entry})
 	}

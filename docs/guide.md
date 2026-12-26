@@ -660,7 +660,7 @@ Neither action stages changes. Comparisons support text files up to 32 MiB per s
 
 ### Trace a line with Git blame
 
-Right-click in a local working file or open the command palette. **Toggle Current Line Blame** shows the author, age and subject beside the primary caret line when there is room. Diagnostics take priority. **Toggle File Blame** adds an author and age column in the gutter. It also works with line numbers hidden. Both settings start off and work independently.
+Right-click in a local working file or open the command palette. **Toggle Current Line Blame** shows the author, age and subject beside the primary caret line. With word wrap off, scroll right past the end of the line with **Shift+wheel** or a sideways swipe to read the annotation. Diagnostics take priority. **Toggle File Blame** adds an author and age column in the gutter. It also works with line numbers hidden. Both settings start off and work independently.
 
 New or modified draft lines show **Uncommitted**. Click a committed annotation to inspect the original file and line in the commit that changed it. Press **Esc** to return to your draft. Blame supports text files up to 32 MiB.
 

@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -80,6 +81,52 @@ func TestGitBlameDraft(t *testing.T) {
 	waitBlame(t, a)
 	if a.blame.key.root != nil || a.blame.pending != nil || a.gutter() != gutter {
 		t.Fatal("lingering blame")
+	}
+}
+
+func TestGitBlameScrollLongestLine(t *testing.T) {
+	a := scrollApp()
+	prepareStatusPainter(a)
+	a.code = a.small
+	a.prefs.LineNumbers, a.prefs.GitAvatars = false, avatarOff
+	a.prefs.ScrollSpeed, a.prefs.OverscrollBounce = 0, false
+	a.git.branch = "main"
+	d := a.doc()
+	d.src = &source{}
+	d.root = tiny("short\n" + strings.Repeat("\tx", 40))
+	d.set(point(d.root.len()))
+	plain := a.editorColumns().limit()
+	a.prefs.LineBlame = true
+	a.blame.key = a.blameKey()
+	entry := attribution{id: "1234567", author: "Quack", subject: "Longest line", when: time.Now().Unix()}
+	a.blame.rows = map[int]attribution{0: entry, 1: entry}
+
+	a.scroll(event{x: a.codeX(), y: bar + a.lh, shift: true, dy: -100})
+	a.drawCodePane(a.editorList(), d, a.Width, a.codeRight())
+	if len(a.blame.hits) != 1 {
+		t.Fatalf("no inline blame after scrolling to the right edge at %d px", a.editorColumns().offset())
+	}
+	hit := a.blame.hits[0]
+	if hit.w != a.width(&a.small, "Quack · now · Longest line") || hit.x+hit.w > a.codeRight() || a.blameAt(hit.x, hit.y) != entry {
+		t.Fatal("clipped or unclickable blame", hit)
+	}
+	d.set(point(0))
+	if a.editorColumns().limit() != plain {
+		t.Fatal("short line blame extended the widest line")
+	}
+	d.set(point(d.root.len()))
+	a.blame.rows[1] = attribution{}
+	if a.editorColumns().limit() <= plain {
+		t.Fatal("uncommitted label is unreachable")
+	}
+	entry.subject = strings.Repeat("long ", 100)
+	a.blame.rows[1] = entry
+	if a.editorColumns().limit() > (d.root.widestLine(d.indent.size())-1)*a.cw {
+		t.Fatal("long subject scrolled the line ending out of view")
+	}
+	a.prefs.LineBlame = false
+	if a.editorColumns().limit() != plain {
+		t.Fatal("disabled blame left extra scroll space")
 	}
 }
 

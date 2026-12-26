@@ -179,8 +179,13 @@ func (a *app) documentColumns(d *document, space int) scrollList {
 	}
 	if p := a.revision; p.oneColumn() {
 		width = max(p.old.root.widestLine(p.old.indent.size()), p.draft.root.widestLine(p.draft.indent.size()))
+		d = p.draft
 	}
-	return scrollList{pos: a.columnPos(d), stride: a.cw, height: space, count: width + 3, motion: &a.horizontal}
+	width += 3
+	if a.prefs.LineBlame {
+		width = max(width, a.inlineBlameColumns(d, space))
+	}
+	return scrollList{pos: a.columnPos(d), stride: a.cw, height: space, count: width, motion: &a.horizontal}
 }
 
 // File navigation uses one ordered slice. Each Git tree scrolls just its
