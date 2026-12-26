@@ -3,16 +3,29 @@ try {
   if (['monokai', 'nord', 'daylight'].includes(theme)) document.documentElement.dataset.theme = theme
 } catch {}
 
-const copy = document.querySelector('.copy')
-if (copy) {
-  const [field, button] = copy.children
+for (const toggle of document.querySelectorAll('.resources button')) {
+  const panel = document.getElementById(toggle.getAttribute('aria-controls'))
+  toggle.onclick = () => {
+    panel.hidden = !panel.hidden
+    toggle.setAttribute('aria-expanded', String(!panel.hidden))
+  }
+}
+
+for (const row of document.querySelectorAll('.command')) {
+  const [value, button, status] = row.children
   button.onclick = async () => {
     try {
-      await navigator.clipboard.writeText(field.value)
-      button.textContent = 'Copied'
+      await navigator.clipboard.writeText(value.textContent)
+      button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>'
+      button.dataset.copied = ''
+      status.textContent = button.title = 'Copied'
     } catch {
-      field.select()
-      button.textContent = 'Select and copy'
+      const range = new Range()
+      range.selectNodeContents(value)
+      getSelection().removeAllRanges()
+      getSelection().addRange(range)
+      delete button.dataset.copied
+      status.textContent = button.title = button.textContent = 'Selected'
     }
   }
 }

@@ -48,6 +48,15 @@ func TestDirectory(t *testing.T) {
 	if !strings.Contains(heading, "<h1>Pond</h1>") || !strings.Contains(heading, "Install in Quack") {
 		t.Fatal("missing install action in heading")
 	}
+	for _, field := range []string{"commit", "git-install"} {
+		if !strings.Contains(detail, `aria-controls="`+field+`" aria-expanded="false"`) ||
+			!strings.Contains(detail, `id="`+field+`"`) {
+			t.Errorf("missing disclosure for %s", field)
+		}
+	}
+	if strings.Count(detail, `aria-label="Copy `) != 2 || strings.Contains(detail, ">Copy URL<") {
+		t.Fatal("expected labeled copy icons for the commit and Git URL")
+	}
 	for _, want := range []string{"&lt;script&gt;", "quack://extensions/install?", e.Commit, e.Repository, "/images/" + e.Screenshots[0] + ".png", "https://quackeditor.com/extensions/duck.pond/"} {
 		if !strings.Contains(detail, want) {
 			t.Error("missing", want)

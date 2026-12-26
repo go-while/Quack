@@ -1,5 +1,5 @@
 body { max-width: 1000px; margin: auto; padding: 0 var(--edge) 3rem; overflow-wrap: anywhere }
-header, footer, .detail-heading, .summary, .filters, .copy { display: flex; align-items: center; gap: 12px }
+header, footer, .detail-heading, .summary, .filters, .resources { display: flex; align-items: center; gap: 12px }
 header { justify-content: space-between; padding: 32px 0 46px }
 footer { margin-top: 40px; border-top: 1px solid var(--line); padding-top: 22px }
 a { color: var(--blue); text-decoration: none; font-weight: 800 }
@@ -8,15 +8,14 @@ body h1 { font-size: clamp(32px, 5vw, 46px); line-height: 1.15; margin: 20px 0 2
 .detail-heading { justify-content: space-between; gap: 24px; margin: 20px 0 26px }
 .detail-heading h1 { margin: 0 }
 .filters { flex-wrap: wrap }
-input, select, .copy button, .publish, .install {
+input, select, .publish, .install {
   padding: 10px 16px; border-radius: 12px; background: var(--surface);
   color: var(--text); font: inherit; border: 1px solid var(--line);
 }
 input { flex: 1 1 240px; min-width: 0 }
-.copy input { flex-basis: 0 }
-.copy button, .publish, .install { flex: none; font-weight: 800; color: var(--blue) }
+.publish, .install { flex: none; font-weight: 800; color: var(--blue) }
 .install { gap: 8px; align-items: center; font-size: 18px; color: var(--water); background: var(--teal) }
-.install:hover, .copy button:hover, .publish:hover { filter: brightness(1.12); text-decoration: none }
+.install:hover, .publish:hover { filter: brightness(1.12); text-decoration: none }
 .cards { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(345px,100%),1fr)); gap: 18px; margin-bottom: 30px }
 .panel { padding: 24px; background: var(--surface); border-radius: 18px; border: 1px solid var(--line); font-weight: 600; color: var(--text) }
 .cards a:hover { border-color: var(--blue); text-decoration: none }
@@ -24,7 +23,16 @@ input { flex: 1 1 240px; min-width: 0 }
 .summary strong { font-size: 20px; font-weight: 900 }
 .meta, small { color: var(--muted); font-size: 15px }
 .category { color: var(--teal); background: var(--wash); padding: 3px 10px; font-size: 14px; border-radius: 12px; margin: 3px 5px 0 0; display: inline-block }
-section { margin: 24px 0 42px }
+article .summary small { margin-left: 6px }
+article > .installation { margin-top: 16px }
+.resources { flex-wrap: wrap; gap: 8px 20px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 15px }
+.resources button { gap: 7px; color: var(--muted); font-weight: 800 }
+.resources button:hover, .resources [aria-expanded=true] { color: var(--text) }
+.resources button::after { content: ""; width: 6px; height: 6px; border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg) }
+.resources button[aria-expanded=true]::after { transform: translateY(2px) rotate(225deg) }
+article .command { margin-bottom: 0 }
+article .command code { min-width: 0; user-select: all }
+.command button[data-copied] { color: var(--teal) }
 article h2 { margin: 32px 0 12px }
 .readme { white-space: pre-wrap; line-height: 1.7 }
 .shot { display: block; max-width: 100%; margin-bottom: 20px; border-radius: 10px }
@@ -33,23 +41,20 @@ article h2 { margin: 32px 0 12px }
   header img { width: 85px; height: auto }
   .publish { font-size: 14px; padding: 8px }
   .panel { padding: 16px }
+  .resources { column-gap: 14px }
   select { padding: 8px }
 }
 .filters select { min-width: 120px; max-width: 30% }
 .filters + p { margin: 18px 0 10px }
-.panel p, section p { margin: 12px 0 }
-.panel .meta { margin-bottom: 5px }
+.panel p { margin: 12px 0 }
 .icon svg { width: 30px; height: 30px; vertical-align: middle; color: var(--teal) }
 @media (max-width: 650px) {
   .filters input { flex-basis: 100% }
   .filters select { flex: 1 1 0; max-width: none }
 }
-article .summary strong { display: none }
-article .summary small { font-size: 19px; color: var(--text); font-weight: 800 }
-
 /* Match the homepage download policy. Phones and tablets get a preview. */
 .install, .installation { display: none }
 @media (width > 740px) and (not (pointer: coarse)) {
-  .install { display: inline-flex }
   .installation { display: block }
+  .install, button.installation { display: inline-flex }
 }

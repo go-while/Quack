@@ -25,13 +25,16 @@
           {{template "extension-icon"}}
           <span>Extensions</span>
         </a>{{end}}
-{{define "summary"}}
-  <div class="summary">
-    {{if .Icon}}<img class="icon" loading="lazy" src="{{image .Icon}}" alt="">{{else}}<span class="icon" aria-hidden="true">{{template "extension-icon"}}</span>{{end}}
-    <div><strong>{{.Name}}</strong> <small>v{{.Version}}</small>
-      <div class="meta">{{.Author}} · {{.Stars}} ★ · API {{.API}}</div>
-    </div>
-  </div>
+{{define "copy"}}
+  <button type="button" aria-label="{{.}}" title="{{.}}">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5 15h-.5A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5V5"/></svg>
+  </button>
+  <span role="status"></span>
+{{end}}
+{{define "icon"}}
+  {{if .Icon}}<img class="icon" loading="lazy" src="{{image .Icon}}" alt="">{{else}}<span class="icon" aria-hidden="true">{{template "extension-icon"}}</span>{{end}}
+{{end}}
+{{define "description"}}
   <p>{{.Description}}</p>
   {{range .Categories}}<span class="category">{{.}}</span>{{end}}
 {{end}}
@@ -46,16 +49,29 @@
     </a>
   </div>
   <div class="panel">
-    {{template "summary" .}}
-    <p class="meta">{{.ID}} · {{or .License "License unspecified"}}{{if .Tag}} · {{.Tag}}{{end}}</p>
-    <p class="meta">Registered commit <code>{{.Commit}}</code></p>
-    <a href="{{.WebURL}}">Source repository ↗</a> {{if .Issues}} · <a href="{{.Issues}}">Issues ↗</a>{{end}}
+    <div class="summary">
+      {{template "icon" .}}
+      <div><strong>v{{.Version}}</strong> <small>{{.ID}}</small>
+        <div class="meta">{{.Author}} · {{.Stars}} ★ · API {{.API}} · {{or .License "License unspecified"}}</div>
+      </div>
+    </div>
+    {{template "description" .}}
+    <div class="resources">
+      <a href="{{.WebURL}}">Repository ↗</a>
+      {{if .Issues}}<a href="{{.Issues}}">Issues ↗</a>{{end}}
+      <button aria-controls="commit" aria-expanded="false">Commit</button>
+      <button class="installation" aria-controls="git-install" aria-expanded="false">Install from Git</button>
+    </div>
+    <div id="commit" hidden>
+      <p class="meta">Registered commit{{if .Tag}} · {{.Tag}}{{end}}</p>
+      <div class="command"><code>{{.Commit}}</code>{{template "copy" "Copy commit SHA"}}</div>
+    </div>
+    <div id="git-install" class="installation" hidden>
+      <p class="meta">In Quack, choose <b>Extensions → Install from Git</b> and paste this URL. This installs the default branch.</p>
+      <div class="command"><code>{{.Repository}}</code>{{template "copy" "Copy Git URL"}}</div>
+    </div>
   </div>
-  <section class="installation">
-    <p>Confirm the source and permissions in Quack. Extensions run third-party code. A listing does not guarantee safety.</p>
-    <p>No link handler? Use <b>Extensions → Install from Git</b> with this URL. A direct Git install follows the repository’s default branch.</p>
-    <div class="copy"><input aria-label="Git URL" readonly value="{{.Repository}}"><button>Copy URL</button></div>
-  </section>
+  <p class="installation meta">Extensions run third-party code. Review the source and permissions in Quack before installing.</p>
   {{if .Screenshots}}
     <h2>Screenshots</h2>
     {{range .Screenshots}}
@@ -74,7 +90,15 @@
 </div>
 <p class="meta" role="status">{{len .Entries}} results</p>
 <div class="cards">
-  {{range .Entries}}<a class="panel" href="/extensions/{{.ID}}/" data-id="{{.ID}}" data-name="{{.Name}}" data-author="{{.Author}}" data-stars="{{.Stars}}">{{template "summary" .}}</a>{{end}}
+  {{range .Entries}}<a class="panel" href="/extensions/{{.ID}}/" data-id="{{.ID}}" data-name="{{.Name}}" data-author="{{.Author}}" data-stars="{{.Stars}}">
+    <div class="summary">
+      {{template "icon" .}}
+      <div><strong>{{.Name}}</strong> <small>v{{.Version}}</small>
+        <div class="meta">{{.Author}} · {{.Stars}} ★ · API {{.API}}</div>
+      </div>
+    </div>
+    {{template "description" .}}
+  </a>{{end}}
 </div>
 <p class="meta">Extensions run third-party code. Review the source and permissions before installing.</p>
 {{end}}
