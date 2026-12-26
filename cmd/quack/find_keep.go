@@ -43,6 +43,13 @@ func (a *app) syncFind() {
 	}
 	if a.findFocused() {
 		if a.finder.selection {
+			if a.focus != "dialog" && a.focus != "replacement" && a.focus != "search" {
+				a.recordFind()
+				a.kept = nil
+				a.finder.selection = false
+				a.finder.summary = findSummary{}
+				a.dialog = ""
+			}
 			return
 		}
 		a.keepFind()

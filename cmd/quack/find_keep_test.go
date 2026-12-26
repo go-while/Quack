@@ -194,4 +194,29 @@ func TestKeepFindSelection(t *testing.T) {
 	if a.findOpen() || a.finder.selection || a.kept != nil {
 		t.Fatal("completed selection replace stayed open", a.dialog, a.finder.selection, a.kept)
 	}
+
+	// Focus moving to another control closes selection replace without stealing focus.
+	a.doc().set(cursor{5, 2})
+	press(a, "R", ctrl|alt)
+	a.focus = "commands"
+	a.syncFind()
+	if a.findOpen() || a.finder.selection || a.kept != nil || a.focus != "commands" {
+		t.Fatal("palette focus left selection replace open", a.dialog, a.finder.selection, a.kept, a.focus)
+	}
+	// A kept panel before Ctrl+Alt+R does not return after selection replace finishes.
+	a.focus = "code"
+	a.prompt("replace")
+	a.field.set("b")
+	a.replacement.set("c")
+	clickAt(a, a.codeX()+5, a.barHeight()+100)
+	a.doc().set(cursor{5, 2})
+	press(a, "R", ctrl|alt)
+	a.typed("b")
+	press(a, "Tab", 0)
+	a.typed("d")
+	clickPart(a, replaceEvery)
+	a.syncFind()
+	if a.findOpen() || a.finder.selection || a.kept != nil {
+		t.Fatal("prior kept panel returned", a.dialog, a.finder.selection, a.kept)
+	}
 }
