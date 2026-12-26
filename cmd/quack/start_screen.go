@@ -75,6 +75,16 @@ func (a *app) startLayout() startLayout {
 	return l
 }
 
+// A tab closing or a change in tip height can move a target under a still pointer.
+func (a *app) startCursor() {
+	r := a.editorRegion(a.mx, a.my)
+	if r == editorEmpty {
+		a.win.pointer(cursorArrow)
+	} else if r.starts() {
+		a.win.pointer(cursorHand)
+	}
+}
+
 func (a *app) drawStart() {
 	l := a.startLayout()
 	x, y := l.duck.x+l.duck.w/2, l.duck.y+l.duck.h
@@ -103,7 +113,7 @@ func (a *app) drawStart() {
 			a.icon(v.icon, b.x+19, b.y+b.h/2, a.toolInk(over, false))
 		}
 	}
-	a.drawTip(l.tip, l.lines)
+	a.drawTip(l.tip, l.lines, region == editorTip)
 }
 
 // The copy icon belongs to the target, but the path stays centered without it.

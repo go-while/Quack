@@ -79,7 +79,9 @@ type app struct {
 	link                       editorLink
 	rootCopied                 time.Time // until when the start screen confirms it
 	tip                        int       // on the start screen
+	tipsLeft                   []int     // unseen tips in this shuffle
 	tipCache                   tipCache
+	tipMotion                  *tipTransition
 	symbolHeld                 bool
 	linkedSymbol               cursor
 	saveHover                  barButton
@@ -402,12 +404,7 @@ func (a *app) showTab(i int) {
 	if i < 0 || i >= len(a.Tabs) {
 		// Ctrl+W can close the last tab without moving the pointer.
 		if a.painter != nil && a.win != nil && a.win.cursor == cursorText {
-			switch a.editorRegion(a.mx, a.my) {
-			case editorEmpty:
-				a.win.pointer(cursorArrow)
-			case editorDuck, editorRootPath, editorOpenFile, editorSearchProject, editorCommands:
-				a.win.pointer(cursorHand)
-			}
+			a.startCursor()
 		}
 		return
 	}
@@ -1137,6 +1134,7 @@ func (a *app) tick() {
 	}
 	a.tickInspector(a.inspection(), now)
 	a.tickRootCopy(now)
+	a.animateTip(now)
 	if a.lsp != nil {
 		a.tickHover(now)
 		if a.lsp.semantic != nil {
@@ -1207,11 +1205,17 @@ func (a *app) tick() {
 	a.pollWatch()
 	a.pollExtensions(now)
 }
+
+// These animations share the display's frame clock.
+func (a *app) animating() bool {
+	return a.scrolling() || !a.tabRow.last.IsZero() || a.tipMotion != nil
+}
+
 func (a *app) wait() int {
 	if a.paint || a.macros.replay != nil {
 		return 0
 	}
-	if a.wrapWork != nil || a.scrolling() || !a.tabRow.last.IsZero() {
+	if a.wrapWork != nil || a.animating() {
 		return 1
 	}
 	if !a.rootCopied.IsZero() {

@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestTips(t *testing.T) {
@@ -44,7 +45,7 @@ func TestTipShowsShortcutsInEffect(t *testing.T) {
 		return slices.ContainsFunc(parts, func(p tipPart) bool { return p.key && p.text == "Ctrl+J" })
 	})
 	keys := func() (list []string) {
-		for _, line := range a.tipLines(tipWidth) {
+		for _, line := range a.tipLines(tipWidth, 2) {
 			for _, p := range line.parts {
 				if p.key {
 					list = append(list, p.text)
@@ -111,5 +112,111 @@ func TestStartLayoutFollowsTipHeight(t *testing.T) {
 	narrow := a.startLayout()
 	if len(wide.lines) != 1 || len(narrow.lines) != 2 || wide.duck.y-narrow.duck.y != tipRow/2 {
 		t.Fatal("the stack should move up by half a line when the tip wraps", wide, narrow)
+	}
+}
+
+func TestTipClick(t *testing.T) {
+	a := previewApp(t)
+	a.win, a.focused, a.h = &window{}, true, 590
+	a.pickTip()
+	b := a.startLayout().tip
+	x, y := b.x+b.w/2, b.y+20
+	a.mouse(event{kind: evMouse, x: x, y: y})
+	if a.win.cursor != cursorHand || a.editorRegion(x, b.y+b.h-5) != editorTip {
+		t.Fatal("the heading and body should both be clickable")
+	}
+	first := a.tip
+	a.mouse(event{kind: evDown, button: 1, x: x, y: y})
+	a.mouse(event{kind: evUp, button: 1, x: b.x - 1, y: y})
+	if a.tip != first || a.tipMotion != nil {
+		t.Fatal("releasing outside the card advanced the tip")
+	}
+	clickAt(a, x, y)
+	if a.tip == first || a.tipMotion == nil || !a.animating() {
+		t.Fatal("click did not advance and animate the tip")
+	}
+	second, motion := a.tip, a.tipMotion
+	clickAt(a, x, b.y+b.h-10)
+	if a.tip == second || a.tip == first || a.tipMotion != motion {
+		t.Fatal("rapid click should advance without restarting the outgoing bounce")
+	}
+	a.animateTip(motion.start.Add(tipOut + tipIn))
+	if a.tipMotion != nil || a.animating() {
+		t.Fatal("tip kept the frame clock running after settling")
+	}
+	a.openCommands()
+	if a.editorRegion(x, y) == editorTip {
+		t.Fatal("tip still active behind the command palette")
+	}
+}
+
+func TestTipShuffle(t *testing.T) {
+	a := scrollApp()
+	a.Tabs, a.root, a.h, a.focused = nil, "/work/project", 590, true
+	a.pickTip()
+	last := -1
+	now := time.Now()
+	for round := 0; round < 3; round++ {
+		seen := make(map[int]bool)
+		for range tips {
+			l := a.startLayout()
+			if len(l.lines) == 0 || seen[a.tip] || a.tip == last {
+				t.Fatal("missing or repeated tip", round, len(seen), a.tip)
+			}
+			seen[a.tip], last = true, a.tip
+			a.nextTip(now)
+			if a.startLayout().tip != l.tip {
+				t.Fatal("card jumped on click")
+			}
+			now = now.Add(tipOut + tipIn)
+			a.animateTip(now)
+			b := a.startLayout().tip
+			if b.x != l.tip.x || b.w != l.tip.w || b.y+b.h/2 != l.tip.y+l.tip.h/2 {
+				t.Fatal("click target moved between tips", l.tip, b)
+			}
+		}
+	}
+}
+
+func TestTipShuffleSkipsUnavailable(t *testing.T) {
+	a := scrollApp()
+	a.shortcuts = newKeymap(a.prefs.Shortcuts, map[string]string{"Join Lines": ""})
+	a.pickTip()
+	// Only a single line fits. Check that the shuffle still covers every
+	// available tip before repeating, even across a round boundary.
+	available := 0
+	for i := range tips {
+		if len(a.wrapTip(a.tipParts(i), tipWidth)) == 1 {
+			available++
+		}
+	}
+	if available < 2 || available == len(tips) {
+		t.Fatal("expected a mix of available and unavailable tips")
+	}
+	seen := make(map[int]bool)
+	for range available {
+		if len(a.tipLines(tipWidth, 1)) != 1 || seen[a.tip] {
+			t.Fatal("tip did not fit or was already seen", a.tip)
+		}
+		seen[a.tip] = true
+		if !a.chooseNextTip() || len(a.tipCache.lines) != 1 {
+			t.Fatal("ran out of tips")
+		}
+	}
+}
+
+func TestTipBounce(t *testing.T) {
+	m := tipTransition{elapsed: tipOut / 3}
+	pull, _ := m.bounce()
+	m.elapsed = tipOut * 4 / 5
+	leave, fade := m.bounce()
+	m.elapsed = tipOut + tipIn/5
+	enter, _ := m.bounce()
+	m.elapsed = tipOut + tipIn*2/3
+	spring, _ := m.bounce()
+	m.elapsed = tipOut + tipIn
+	end, dim := m.bounce()
+	if pull <= 0 || leave >= 0 || fade == 0 || enter <= 0 || spring >= 0 || end != 0 || dim != 0 {
+		t.Fatal("expected a pull back, exit, entrance, overshoot and rest", pull, leave, enter, spring, end)
 	}
 }
