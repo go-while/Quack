@@ -115,14 +115,14 @@ func (a *app) confirmFor(c *extensionClient, r *extensionRun, ask uint64, w extb
 	info := func(heading, text string) {
 		list = append(list, section(heading, choice(iconRight, text, func() { c.answer(a, r, false) }))...)
 	}
-	if w.Summary != "" {
-		info(r.ext.Name+" says", w.Summary)
-	}
 	info("Request", w.Method+" "+w.Server+w.Path)
 	for _, s := range w.Fields {
 		info("Request", s)
 	}
-	a.syncMenu(choice(iconWarning, "Send to "+w.Server+" as "+w.Name+"?", nil), list...)
+	if w.Summary != "" { // below what is certain
+		info(r.ext.Name+" says", w.Summary)
+	}
+	a.askMenu(choice(iconWarning, "Send to "+w.Server+" as "+w.Name+"?", nil), list...)
 	r.ask, r.picker = ask, a.picker
 	a.picker.cancel = func() { c.answer(a, r, false) }
 }

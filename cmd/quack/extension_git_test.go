@@ -207,7 +207,7 @@ func TestExtensionConfirmation(t *testing.T) {
 	}
 	ask()
 	names := strings.Join(menuNames(a), "|")
-	if a.picker.title.label != "Send to api.example.com as ada?" || names != "Cancel|Send as ada||Add it||POST api.example.com/items|title: Nest" || a.picker.selected != 0 {
+	if a.picker.title.label != "Send to api.example.com as ada?" || names != "Cancel|Send as ada||POST api.example.com/items|title: Nest||Add it" || a.picker.selected != 0 {
 		t.Fatalf("%q %q %d", a.picker.title.label, names, a.picker.selected)
 	}
 	press(a, "Return", 0) // from the prompt before must not send anything

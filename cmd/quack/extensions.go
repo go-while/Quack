@@ -1036,16 +1036,20 @@ func (a *app) startExtension(c extensionCommand) {
 		run()
 		return
 	}
-	allow := choice(iconCheck, "Allow "+c.ext.Name+" in this project", func() {
-		a.allowExtension(c.ext)
-		run()
+	a.askExtension(c.ext, run)
+}
+
+func (a *app) askExtension(ext *installedExtension, then func()) {
+	allow := choice(iconCheck, "Allow "+ext.Name+" in this project", func() {
+		a.allowExtension(ext)
+		then()
 	})
 	list := []menuAction{cancelChoice(), allow}
 	wants := section("It can", choice(iconRight, "Show messages, lists and pages, and open files when you use it", nil))
-	for _, s := range c.ext.Permissions.Describe() {
+	for _, s := range ext.Permissions.Describe() {
 		wants = append(wants, section("It can", choice(iconRight, s, nil))...)
 	}
-	a.syncMenu(choice(iconWarning, "Allow "+c.ext.Name+"?", nil), append(list, wants...)...)
+	a.askMenu(choice(iconWarning, "Allow "+ext.Name+"?", nil), append(list, wants...)...)
 }
 
 // Ask the host for something. Start it if needed, but never wait for it.

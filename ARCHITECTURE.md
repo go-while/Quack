@@ -123,7 +123,7 @@ rg '^func Test' cmd/quack/clipboard_test.go
 
 | Task | Owner and handoff |
 |---|---|
-| Installed extensions, commands, approval | `extensions.go` `scanExtensions` reads the manifests after the first frame. `extensionPalette` lists the commands. `newKeymap` adds them to the shortcuts by name. `extension_settings.go` draws Settings > Extensions. `startExtension` asks once per project and stores `Permissions.Digest` in `session.Extensions`. |
+| Installed extensions, commands, approval | `extensions.go` `scanExtensions` reads the manifests after the first frame. `extensionPalette` lists the commands. `newKeymap` adds them to the shortcuts by name. `extension_settings.go` draws Settings > Extensions. `startExtension` asks once per project with `askMenu`, which wraps long lines, and stores `Permissions.Digest` in `session.Extensions`. |
 | Sidebar views | `extension_views.go` keeps the rows, expanded items and selection, and draws them in place of the file tree. `loadView` asks for one level and `finishView` merges the answer. `viewShown` says what covers it. `restoreExtensionView` shows the place of the last view at once, and `pollView` loads it when the user pauses. |
 | Pages | `extension_page.go` shows Markdown over the editor, and `doc()` is nil meanwhile. The host parses it with `internal/markdown/`, so `quack` doesn't include the parser. `newExtensionPage` checks and splits it in a worker, and `measurePage` lays out a few blocks per frame. It reuses the hover card for drawing, links and selection. |
 | Status labels | `drawExtensionStatus` in `status.go`. They go away with the host. |

@@ -107,7 +107,9 @@ func (a *app) changeExtensionSetting(id setting) {
 	if a.extensionAllowed(x) {
 		a.disallowExtension(x)
 	} else {
-		a.allowExtension(x)
+		// The row cuts a long list, so show all of it first.
+		a.toggleSettings()
+		a.askExtension(x, a.manageExtensions)
 	}
 }
 

@@ -328,13 +328,6 @@ func TestIssuesExtension(t *testing.T) {
 	if r := check(dir); len(r.Problems) != 0 {
 		t.Fatal(r.Problems)
 	}
-	m, err := extbridge.ReadManifest(dir)
-	must(t, err)
-	for _, line := range m.Permissions.Describe() {
-		if len([]rune(line)) > 64 {
-			t.Errorf("the approval would cut %q", line)
-		}
-	}
 	var out strings.Builder
 	if runTests(dir).print(&out, false) != 0 {
 		t.Fatal(out.String())

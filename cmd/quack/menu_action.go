@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // An action of a context menu or a Git menu in the palette.
@@ -18,6 +19,8 @@ type menuAction struct {
 	noteRefs []menuRef // inside the note
 	opens    bool      // another menu or a question
 	danger   bool      // loses work, here or on a server
+	whole    string    // the full text, if the label is only one line of it
+	rest     bool      // a line below the first one
 }
 
 // A branch, tag or commit ID inside a label, drawn as in the graph.
@@ -74,6 +77,9 @@ func section(name string, list ...menuAction) []menuAction {
 
 // What typing in the palette searches.
 func (v menuAction) text() string {
+	if v.whole != "" {
+		return v.whole
+	}
 	if v.note == "" {
 		return v.label
 	}
@@ -83,6 +89,9 @@ func (v menuAction) text() string {
 // The start of a text that counts most when typing: a branch in a list of
 // remote ones is mostly looked up without the name of its remote.
 func (v menuAction) name() string {
+	if v.whole != "" {
+		return v.whole
+	}
 	if v.icon == iconRemote && len(v.refs) == 1 && v.refs[0].end == len(v.label) {
 		if _, branch, ok := strings.Cut(v.label, "/"); ok {
 			return branch
@@ -332,6 +341,94 @@ func (p *commandPalette) setMenu(items []menuAction) {
 	for i, v := range items {
 		p.all[i] = command{name: v.text(), key: strconv.Itoa(i), id: pickerChoice}
 	}
+}
+
+// A question about rights or about what is sent. Lines of any length wrap, as
+// nobody should agree to a text that they can't read.
+func (a *app) askMenu(title menuAction, items ...menuAction) {
+	a.syncMenu(title, items...)
+	p := a.picker
+	p.wraps, p.brief = items, false
+	p.choose = func(i int) {
+		if run := p.menu[i].run; run != nil {
+			run()
+		}
+	}
+}
+
+// Wrap again when the window or its text changes size.
+func (a *app) wrapMenu() {
+	p := a.picker
+	if p == nil || p.wraps == nil {
+		return
+	}
+	// More lines can bring a scrollbar, which makes the rows narrower.
+	key := [2]float64{float64(a.commandLayout().panel.w - 16 - commandTrack - menuText - 4), float64(a.scale)}
+	if p.wrapped == key {
+		return
+	}
+	p.wrapped = key
+	item := func(row int) (n int) { // the item that a row belongs to
+		if row < 0 || row >= len(p.matches) {
+			return -1
+		}
+		at, _ := strconv.Atoi(p.matches[row].key)
+		for _, v := range p.menu[:at+1] {
+			if !v.rest {
+				n++
+			}
+		}
+		return n
+	}
+	was := item(p.selected)
+	var list []menuAction
+	for _, v := range p.wraps {
+		text := v.label
+		lines := a.wrapLabel(&a.ui, text, int(key[0]))
+		for i, line := range lines {
+			v.label, v.rest = line, i > 0
+			if len(lines) > 1 {
+				v.whole = text
+			}
+			list = append(list, v)
+		}
+	}
+	p.setMenu(list)
+	a.filterCommands()
+	for i := range p.matches {
+		if !p.heading(i) && item(i) == was {
+			p.selected = i
+			break
+		}
+	}
+}
+
+// Break at spaces, and inside a word that is wider than a line.
+func (a *app) wrapLabel(font *face, text string, width int) (lines []string) {
+	for a.width(font, text) > width {
+		end, space := 0, 0
+		for i, r := range text {
+			next := i + utf8.RuneLen(r)
+			if end > 0 && a.width(font, text[:next]) > width {
+				break
+			}
+			if end = next; r == ' ' {
+				space = i
+			}
+		}
+		if end < len(text) && text[end] == ' ' {
+			space = end
+		}
+		if space > 0 {
+			end = space
+		}
+		lines = append(lines, text[:end])
+		text = strings.TrimLeft(text[end:], " ")
+	}
+	if text != "" || lines == nil {
+		lines = append(lines, text)
+	}
+	return lines
 }
 
 func (a *app) syncMenu(title menuAction, items ...menuAction) {

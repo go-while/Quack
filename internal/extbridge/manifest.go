@@ -228,8 +228,8 @@ func (p Permissions) Describe() (list []string) {
 	if p.Project != "" {
 		list = append(list, "Read files in this project")
 	}
-	// One line for each site. Signing in asks which login to use. The window cuts long lines, and nobody should
-	// agree to half a command, so those have their own.
+	// One line for each site. Signing in asks which login to use, so
+	// commands have their own lines.
 	sites, commands, fromGit := []string{}, []string{}, false
 	covered := make(map[string]bool)
 	for _, id := range slices.Sorted(maps.Keys(p.Accounts)) {

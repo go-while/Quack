@@ -471,10 +471,19 @@ func TestExtensionSettings(t *testing.T) {
 			a.settingsMouse(event{kind: kind, button: 1, x: b.x + 5, y: b.y + 5, clicks: 1})
 		}
 	}
-	press(firstInstalled)
-	if a.Extensions["test.ext"] == "" {
+	i := slices.IndexFunc(a.settings.controls, func(c settingControl) bool { return c.id == firstInstalled })
+	b := a.settings.controls[i]
+	for _, kind := range []int{evDown, evUp} {
+		a.settingsMouse(event{kind: kind, button: 1, x: b.x + 5, y: b.y + 5, clicks: 1})
+	}
+	if a.Extensions["test.ext"] != "" || a.picker == nil {
+		t.Fatal("allowed without the list of permissions")
+	}
+	pickMenu(t, a, "Allow ")
+	if a.Extensions["test.ext"] == "" || a.settings == nil || a.settings.group != extensionsSettings {
 		t.Fatal("not allowed")
 	}
+	draw()
 	press(firstInstalled)
 	if a.Extensions["test.ext"] != "" {
 		t.Fatal("still allowed")

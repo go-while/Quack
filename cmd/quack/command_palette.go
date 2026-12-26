@@ -21,6 +21,8 @@ type commandPalette struct {
 	choiceIcons  map[string]symbol
 	title        menuAction   // above the field
 	menu         []menuAction // by the key of a choice
+	wraps        []menuAction // the menu before its long lines wrap
+	wrapped      [2]float64   // the width and scale they wrap at
 	prompt       string       // in the empty field, instead of the hint
 	brief        bool         // hides the empty field
 	gitNames     []string
@@ -233,7 +235,7 @@ func (p *commandPalette) settle(i int) int {
 // The position among the rows that can be chosen, and their number.
 func (p *commandPalette) place() (at, count int) {
 	for i := range p.matches {
-		if !p.heading(i) {
+		if v := p.action(p.matches[i]); !p.heading(i) && (v == nil || !v.rest) {
 			count++
 			if i <= p.selected {
 				at++
@@ -291,6 +293,7 @@ const (
 	menuTitle     = 38
 	menuIcon      = 28 // center of the icons, from the edge of the panel
 	menuText      = 48
+	commandTrack  = scrollW + 5 // the scrollbar and its gap
 )
 
 type commandLayout struct {
@@ -335,9 +338,9 @@ func (a *app) commandLayout() commandLayout {
 	}
 	l.scroll.bound()
 	if l.scroll.limit() > 0 {
-		const gap, outset = 5, scrollArrowOutset
+		const outset = scrollArrowOutset
 		l.track = box{l.list.x + l.list.w - scrollW, l.list.y - outset, scrollW, l.list.h + 2*outset}
-		l.list.w -= scrollW + gap
+		l.list.w -= commandTrack
 	}
 	return l
 }
@@ -497,6 +500,7 @@ func (a *app) emptyPickerMessage() string {
 }
 
 func (a *app) drawCommands() {
+	a.wrapMenu()
 	p := a.picker
 	l := a.commandLayout()
 	s := l.scroll
@@ -611,7 +615,9 @@ func (a *app) drawChoice(r box, v menuAction, i int) {
 		v.refs, v.noteRefs = strongRefs(v.refs), strongRefs(v.noteRefs)
 	}
 	left := r.x - 8 // the edge of the panel
-	a.icon(v.icon, left+menuIcon, mid, glyph)
+	if !v.rest {
+		a.icon(v.icon, left+menuIcon, mid, glyph)
+	}
 	x, right := left+menuText, r.x+r.w-12
 	if v.opens {
 		a.icon(iconRight, right-3, mid, hint)

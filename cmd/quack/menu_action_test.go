@@ -180,3 +180,53 @@ func TestRemoteURLs(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestAskMenuShowsEverything(t *testing.T) {
+	a := historyApp(t, t.TempDir())
+	prepareStatusPainter(a)
+	a.ui, a.files, a.strong = a.small, a.small, a.small
+	picked := 0
+	texts := []string{"Cancel", "Allow " + strings.Repeat("a long name ", 12) + "end", strings.Repeat("x", 400), strings.Repeat("wide ", 90), "short"}
+	var items []menuAction
+	for i, s := range texts {
+		items = append(items, choice(iconRight, s, func() { picked = i }))
+	}
+	a.w, a.h = 900, 700
+	a.askMenu(choice(iconWarning, "Sure?", nil), items...)
+	press(a, "Down", 0)
+	for _, w := range []int{900, 300, 540, 200, 1200} {
+		a.w = w
+		a.drawCommands()
+		room := a.commandLayout().list.w - menuText - 4
+		got, n := make([]string, len(texts)), -1
+		for _, v := range a.picker.menu {
+			if a.width(&a.ui, v.label) > room {
+				t.Fatalf("%d: cut %q, %d > %d", w, v.label, a.width(&a.ui, v.label), room)
+			}
+			if !v.rest {
+				n++
+			}
+			got[n] += v.label
+		}
+		for i := range texts {
+			if plain := func(s string) string { return strings.ReplaceAll(s, " ", "") }; plain(got[i]) != plain(texts[i]) {
+				t.Fatalf("%d: %q", w, got[i])
+			}
+		}
+		if v := a.picker.action(a.picker.matches[a.picker.selected]); v.whole != texts[1] || v.rest {
+			t.Fatal(w, "lost the selection", v.label)
+		}
+		if _, count := a.picker.place(); count != len(texts) {
+			t.Fatal(count)
+		}
+	}
+	a.typed("end") // typing finds all the lines of a text
+	if v := a.picker.menu; len(a.picker.matches) < 2 || a.picker.action(a.picker.matches[1]).whole != texts[1] {
+		t.Fatal(len(v), menuNames(a))
+	}
+	a.picker.selected = 1
+	press(a, "Return", 0)
+	if picked != 1 {
+		t.Fatal(picked)
+	}
+}

@@ -12,7 +12,7 @@ The first time you use an extension in a project, Quack shows what the extension
 
 After changing an extension, choose **Extensions: Reload**. To stop a command, choose **Extensions: Cancel Running Commands**.
 
-**Settings > Extensions** lists the installed extensions with their permissions and any problems. You can allow or stop an extension in the current project there, and unload a folder. Unloading keeps the files.
+**Settings > Extensions** lists the installed extensions with their permissions and any problems. You can allow or stop an extension in the current project there, after Quack shows everything it asks for, and unload a folder. Unloading keeps the files.
 
 ### Views and pages
 
