@@ -103,6 +103,7 @@ func (a *app) openCommands() {
 	} else {
 		p.all = append(p.all, command{name: "Enable LSP", id: toggleLSP})
 	}
+	p.all = append(p.all, a.extensionPalette()...)
 	if a.prefs.customKeys() {
 		p.all = append(p.all, command{"Refresh Files", "R", ctrl, existingKey})
 	}

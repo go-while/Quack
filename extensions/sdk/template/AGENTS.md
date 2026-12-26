@@ -1,0 +1,23 @@
+# Working on this Quack extension
+
+Quack is a code editor. This folder is an extension for it, written in TypeScript. You can build and test it without opening the editor.
+
+## Workflow
+
+1. Read `.quack/quack.d.ts`. It is the whole API, with limits, errors and examples.
+2. Declare each command and permission in `quack.json`. Ask for as few permissions as you can, since the user has to approve them.
+3. Write the code in `src/` and a test for each command in `src/*.test.ts`.
+4. Run `quack-ext check . --json`, then `quack-ext test . --json`, and fix what they report. Both must exit with 0.
+
+`check` builds the extension and compares it with `quack.json`. It checks types only if TypeScript is installed, in `node_modules` or on `PATH`. If it reports `"types": "skipped"`, the types have not been checked. Install TypeScript to be sure.
+
+## Rules
+
+- Quack never waits for an extension. Start work only in a command, and `await` every call.
+- `activate` only registers commands and listeners. It must not be async.
+- Code that runs for a second without `await` stops the extension. Split long loops with `await new Promise<void>(done => setTimeout(done))`.
+- Pass `ctx.signal` to calls that can take long, so that the user can cancel them.
+- Expect `documents.edit` to fail with `StaleDocument` when the user types meanwhile. Read again or give up. Never retry in an endless loop.
+- `ctx.pick`, `ctx.prompt` and `ctx.open` fail with `UserMoved` when the user went on to something else. Let that error end the command.
+- There is no DOM, Node.js, `fetch`, `Intl` or npm. To use a library without dependencies, copy its source into `src/`.
+- Don't edit `.quack/`. `quack-ext types .` writes it again after an update of Quack.

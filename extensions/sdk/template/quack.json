@@ -1,0 +1,14 @@
+{
+  "$schema": "./.quack/manifest.schema.json",
+  "id": "example.NAME",
+  "name": "NAME",
+  "version": "0.1.0",
+  "api": 1,
+  "main": "src/main.ts",
+  "commands": {
+    "count": { "title": "Count Words" }
+  },
+  "permissions": {
+    "documents": "read"
+  }
+}

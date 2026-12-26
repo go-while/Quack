@@ -456,6 +456,10 @@ Requests include the active UTF-8 draft and related unsaved text drafts (up to 8
 
 The helper keeps one server at a time and exits after five minutes without a request. **Disable LSP** and quitting the editor also stop the helper and its server. The setting is saved across launches.
 
+### Extensions
+
+Extensions add commands written in TypeScript. Quack starts one only when you run its command, and never waits for it. See [Extensions](extensions.md).
+
 ### Symbols, snippets and macros
 
 Choose **Go to Symbol** or type `@` in Quick Open. Type part of a name, press Enter to jump, then Alt+Left to return. The list comes from the current draft. Quack recognizes common declarations in Go, JavaScript, TypeScript, JSX, TSX, Python and Rust, plus Markdown headings. Other languages use general patterns. Unusual syntax and multiline declarations can be missed.

@@ -12,6 +12,10 @@ func TestMain(m *testing.M) {
 	if root := os.Getenv("QUACK_GIT_EDIT"); root != "" {
 		os.Exit(gitEditorMain(root)) // started by Git from a test
 	}
+	if mode := os.Getenv("QUACK_FAKE_EXT"); mode != "" {
+		fakeExtensionHost(mode) // started by extensions_test.go
+		os.Exit(0)
+	}
 	if jobs := os.Getenv(testJobs); jobs != "" {
 		os.Exit(runShards(jobs))
 	}

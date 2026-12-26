@@ -1,5 +1,6 @@
 /quack
 /quack-lsp
+/quack-ext
 /quack.test
 /docs/quack.webp
 *.mp4

@@ -18,6 +18,7 @@ rg '^func Test' cmd/quack/clipboard_test.go
 | Find, replace, quick open, jump | [Search](#search) |
 | Paint, fonts, scrolling, minimap, settings | [Display](#display) |
 | Syntax, language support, hover, diagnostics | [Languages](#languages) |
+| Extensions, their API, types and tools | [Extensions](#extensions) |
 | Git status, diff, history, checkout, branches, sync, conflicts, search, blame, stage, restore, commit | [Git](#git) |
 | Desktop integration, builds, tests, performance | [Delivery](#delivery) |
 
@@ -116,6 +117,20 @@ rg '^func Test' cmd/quack/clipboard_test.go
 | Problems panel | `lsp.go` collects `ProjectReport`s in `problemInbox` → `problems.go` `pollProblems` merges them into `session.problems`, grouped by file, and owns the panel's geometry, resize handle, drawing and jumps. `status.go` draws the count that toggles it. `recheckProblems` asks again after files change on disk. `editorBottom` is where the editor stops above the panel, `contentBottom` where the sidebar and panel end. | `diagnostics.go` `projectReport` sends files that changed since the last report. `disk.go` tells the server about files changed outside the editor. `lspbridge.NeedsOpenFiles` picks the servers for which `openClean` in `protocol.go` also opens the other tabs. |
 | Semantic colors | `lsp_semantic.go` sends visible lines against a synced revision, checks `semanticCall` and updates rows. Check `rows.go` for cache reuse. | `semantic.go` negotiates range/full tokens, applies deltas and converts to line-relative UTF-8 byte spans. See both packages' semantic tests. |
 
+## Extensions
+
+**The window never waits for an extension.** `extensions.go` holds the editor's side. `extensionClient` starts `cmd/quack-ext/` in a worker when the user first runs a command, and never earlier. The UI thread only adds messages to `client.out` without blocking. Workers check what arrives and post functions to `client.inbox`, which `pollExtensions` runs for at most `extensionBudget` per frame. Keep file access, process work and long conversions out of those functions. `TestExtensionNeverBlocks` edits and saves with hosts that hang, flood and crash. Extend it with every new kind of call.
+
+| Task | Owner and handoff |
+|---|---|
+| Installed extensions, commands, approval | `extensions.go` `scanExtensions` reads the manifests after the first frame. `extensionPalette` lists the commands. `startExtension` asks once per project and stores `Permissions.Digest` in `session.Extensions`. |
+| Focus | Only a running command can open a picker, prompt or file. `extensionOrigin` records where the user was, and the call fails with `UserMoved` once that has changed. |
+| Reading and editing documents | `extensionRevision` names a version of a document. `editDocument` converts positions in a worker, then applies the edit only to that version. |
+| Messages, manifest, permissions | `internal/extbridge/` is shared by both programs. |
+| Host | `cmd/quack-ext/host.go` serves a window and loads extensions. `machine.go` runs one JavaScript engine on one goroutine, with limits on time and memory. `services.go` answers requests, project files and storage without the editor. `compile.go` bundles TypeScript in a separate process, and `cachedBundle` keeps the result. |
+| Public API | `runtime.js` implements what `extensions/sdk/quack.d.ts` declares. `TestTypesMatchRuntime` compares them. A new function needs both, a permission in `machine.allowed`, a fake in `testing.js` and an answer in `extensionClient.handle` or `services.go`. |
+| Author tools | `cmd/quack-ext/tools.go` has `new`, `check`, `test` and `types`. `extensions/sdk/template/` is what `new` writes, with the instructions for AI agents in `AGENTS.md`. |
+
 ## Git
 
 | Task | Owner and handoff |
@@ -152,7 +167,7 @@ rg '^func Test' cmd/quack/clipboard_test.go
 
 ## Delivery
 
-- **Build and install** — Root `Makefile` builds both binaries with `make`, stamps the commit hash as the version and restarts open windows. Linux uses system SDL3 when available. `scripts/build-sdl3.sh` builds shared SDL3 for the Linux fallback and for Linux and NetBSD releases. `.github/gui/package.py` puts it in `quack-libs/` beside the executable and checks the loader path. `go.mod` and `go.sum` pin Go dependencies. See the [installation guide](docs/install.md) for native prerequisites and [guide](docs/guide.md) for user behavior. `make install-desktop` invokes `desktop.go` with embedded `share/applications/quack.desktop` and hicolor artwork. `assets/icons/quack/` contains the platform exports and embedded app images. `logo.go` uses the color glyph atlas for the title bar and welcome screen.
+- **Build and install** — Root `Makefile` builds the three binaries with `make`, stamps the commit hash as the version and restarts open windows. Linux uses system SDL3 when available. `scripts/build-sdl3.sh` builds shared SDL3 for the Linux fallback and for Linux and NetBSD releases. `.github/gui/package.py` puts it in `quack-libs/` beside the executable and checks the loader path. `go.mod` and `go.sum` pin Go dependencies. See the [installation guide](docs/install.md) for native prerequisites and [guide](docs/guide.md) for user behavior. `make install-desktop` invokes `desktop.go` with embedded `share/applications/quack.desktop` and hicolor artwork. `assets/icons/quack/` contains the platform exports and embedded app images. `logo.go` uses the color glyph atlas for the title bar and welcome screen.
 - **OS services** — `desktop_xdg.go`, `desktop_darwin.go`, `desktop_windows.go` supply folder picker, external open, trash and ripgrep discovery. Native helpers include `picker_windows.c`, `trash_windows.c`, `trash_darwin.m`. For SDL3/GL integration start in `native.go`, then `input.h`, `window_corners.h`, `window_x11.h`, `window_wayland.h`, `titlebar_darwin.m`, `corners_windows.c`, `gl_windows.c` or `touchpad_windows.c`.
 - **Tests** — From root run `go test ./cmd/quack -run TestWorkflow` for project behavior or `go test ./cmd/quack-lsp` for helper tests. `make test` runs race tests, split between processes by `shards_test.go` (`QUACK_TEST_JOBS`), vet and Linux's `testdata/scroll_x11.c` check. Windows scroll simulation uses `testdata/scroll_windows.c`. For performance see `perf_test.go` benchmarks and opt-in `TestGPU` with a disposable `QUACK_BENCH` fixture. `scripts/benchmark/` compares Quack with other editors on Linux and draws `docs/quack-benchmark.png`.
 - **Package managers** — `packaging/` holds the AUR (`aur/`) and Scoop (`scoop/`) recipes. `update.py` points them at a published release and `update_site.py` does the same for a `gh-pages` checkout. `release.yml` runs both. `package.py` also builds the Linux `.deb` and `.rpm` from `nfpm.yaml`, and `test.sh` installs them in clean containers. Its [README](packaging/README.md) covers publishing.

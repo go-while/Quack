@@ -588,12 +588,13 @@ type session struct {
 	ProblemsShare float64 `json:",omitempty"` // of the editor above the status bar
 	// Older releases can't open a session with a fractional size under the
 	// previous names. Read those, but no longer write them.
-	Font        float64 `json:"FontSize"`
-	FontBase    float64 `json:"FontSizeBase"`
-	OldFont     int     `json:"Font,omitempty"`
-	OldFontBase int     `json:"FontBase,omitempty"`
-	TrustLSP    bool    `json:",omitempty"`
-	World       *world  `json:",omitempty"`
+	Font        float64           `json:"FontSize"`
+	FontBase    float64           `json:"FontSizeBase"`
+	OldFont     int               `json:"Font,omitempty"`
+	OldFontBase int               `json:"FontBase,omitempty"`
+	TrustLSP    bool              `json:",omitempty"`
+	Extensions  map[string]string `json:",omitempty"` // approved permissions by ID
+	World       *world            `json:",omitempty"`
 	problems    projectProblems
 	capture     func() *world
 	root, state string

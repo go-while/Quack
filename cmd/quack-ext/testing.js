@@ -1,0 +1,132 @@
+// A fake editor for `quack-ext test`. It answers the calls that quack and the
+// host would answer. extensions/sdk/quack.d.ts describes the module.
+"use strict"
+
+const reject = (code, message) => { throw { quack: true, code, message } }
+const tests = []
+let api, state
+
+const fresh = () => ({
+  active: undefined, documents: new Map(), files: new Map(), routes: [], requests: [], answers: [],
+  notices: [], opened: [], storage: new Map(),
+})
+state = fresh()
+
+const offset = (text, p) => {
+  const lines = text.split("\n")
+  if (!Number.isInteger(p.line) || p.line < 0 || p.line >= lines.length || !Number.isInteger(p.character) || p.character < 0 || p.character > lines[p.line].length) {
+    reject("InvalidArgument", `There is no position ${p.line}:${p.character}`)
+  }
+  let at = p.character
+  for (let i = 0; i < p.line; i++) at += lines[i].length + 1
+  return at
+}
+const zero = { line: 0, character: 0 }
+const doc = path => state.documents.get(path) || reject("NotFound", `${path} is not open`)
+const answer = (kind, title) => {
+  const a = state.answers.shift()
+  if (!a) throw new Error(`The command opened a ${kind} "${title}", but the test has no answer for it. Add one with editor.answer().`)
+  return a.value
+}
+
+const methods = {
+  "documents.active": () => {
+    const d = state.documents.get(state.active)
+    return d ? { path: state.active, revision: String(d.revision), selection: d.selection } : null
+  },
+  "documents.read": ({ path }) => { const d = doc(path); return { text: d.text, revision: String(d.revision) } },
+  "documents.edit": ({ path, revision, edits }) => {
+    const d = doc(path)
+    if (String(d.revision) !== revision) reject("StaleDocument", `${path} has changed since it was read`)
+    const list = edits.map(e => [offset(d.text, e.range.start), offset(d.text, e.range.end), e.text]).sort((a, b) => a[0] - b[0])
+    for (let i = 0; i < list.length; i++) {
+      if (list[i][0] > list[i][1] || i > 0 && list[i][0] < list[i - 1][1]) reject("InvalidArgument", "Edits must not overlap")
+    }
+    let text = d.text
+    for (const [a, b, s] of list.reverse()) text = text.slice(0, a) + s + text.slice(b)
+    d.text = text
+    d.revision++
+    return { text: "", revision: String(d.revision) }
+  },
+  "project.readFile": ({ path }) => state.files.has(path) ? state.files.get(path) : reject("NotFound", `There is no file ${path}`),
+  "project.open": ({ path, position }) => { state.opened.push(position ? { path, position } : { path }); return null },
+  "http.fetch": async r => {
+    const denied = native.hostPermitted(r.url)
+    if (denied) reject("PermissionDenied", denied)
+    state.requests.push(r)
+    const route = state.routes.find(v => v.method === r.method && v.url === r.url)
+    if (!route) throw new Error(`The test has no response for ${r.method} ${r.url}. Add one with editor.respond().`)
+    const { status = 200, headers = {}, body = "" } = route.response
+    return { status, headers, url: r.url, body: typeof body === "string" ? body : JSON.stringify(body) }
+  },
+  "storage.get": ({ key }) => state.storage.has(key) ? state.storage.get(key) : null,
+  "storage.set": ({ key, value }) => { state.storage.set(key, value); return null },
+  "storage.remove": ({ key }) => { state.storage.delete(key); return null },
+  "ui.notify": n => { state.notices.push(n); return null },
+  "ui.pick": ({ title, items }) => {
+    const label = answer("picker", title)
+    if (label === undefined) return null
+    const i = items.findIndex(v => v.label === label)
+    if (i < 0) throw new Error(`The picker has no item "${label}". It has: ${items.map(v => v.label).join(", ")}`)
+    return i
+  },
+  "ui.prompt": ({ title }) => { const s = answer("prompt", title); return s === undefined ? null : s },
+}
+
+const editor = {
+  setDocument(path, text, options = {}) {
+    const old = state.documents.get(path)
+    state.documents.set(path, { text, revision: old ? old.revision + 1 : 1, selection: options.selection || { start: zero, end: zero } })
+    if (options.active !== false) state.active = path
+  },
+  text: path => doc(path).text,
+  setFile(path, text) { state.files.set(path, text) },
+  respond(method, url, response) { state.routes.push({ method, url, response }) },
+  answer(value) { state.answers.push({ value }) },
+  async emit(name, event) { api.event(name, event); await null },
+  get requests() { return state.requests },
+  get notices() { return state.notices },
+  get opened() { return state.opened },
+}
+
+const show = v => { const s = JSON.stringify(v); return s === undefined ? String(v) : s }
+const same = (a, b) => {
+  if (Object.is(a, b)) return true
+  if (typeof a !== "object" || typeof b !== "object" || !a || !b || Array.isArray(a) !== Array.isArray(b)) return false
+  const ka = Object.keys(a), kb = Object.keys(b)
+  return ka.length === kb.length && ka.every(k => Object.prototype.hasOwnProperty.call(b, k) && same(a[k], b[k]))
+}
+const assert = {
+  ok(v, message) { if (!v) throw new Error(message || `Expected a true value, got ${show(v)}`) },
+  equal(got, want) { if (!same(got, want)) throw new Error(`Got  ${show(got)}\nWant ${show(want)}`) },
+  async rejects(f, code) {
+    try { await f() } catch (e) {
+      if (code !== undefined && e.code !== code) throw new Error(`Expected the error ${code}, got ${e.code || e}`)
+      return
+    }
+    throw new Error("Expected an error")
+  },
+}
+
+let runs = 0
+return {
+  native: Object.assign({}, native, {
+    async call(id, method, data) {
+      const denied = native.permitted(method)
+      if (denied) reject("PermissionDenied", denied)
+      await null
+      const v = await methods[method](JSON.parse(data))
+      return v === undefined ? "" : JSON.stringify(v)
+    },
+    cancel() {},
+  }),
+  module: {
+    editor, assert,
+    test(name, run) { tests.push({ name, run }) },
+    run: command => api.run(--runs, command),
+  },
+  connect(v) { api = v },
+  names: () => tests.map(t => t.name).join("\n"),
+  count: () => tests.length,
+  start: async i => { await tests[i].run() },
+}

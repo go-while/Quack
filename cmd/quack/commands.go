@@ -144,6 +144,9 @@ const (
 	mergeSave
 	mergeResolve
 	mergeUndo
+	loadExtension
+	reloadExtensions
+	cancelExtensions
 )
 
 type modifiers uint8
@@ -291,6 +294,9 @@ func (c command) event() event {
 }
 
 func (c command) available(d *document) bool {
+	if c.id >= loadExtension {
+		return true
+	}
 	if c.id == newTab || c.id == switchProject || c.id == openNewWindow || c.id == checkoutBranch || c.id == toggleGraph || c.id == searchCommits || c.id == mergeOther || c.id == rebaseOnto || c.id == rebaseEdit || c.id == amendCommit || c.id == undoLastCommit || c.id == stashWork || c.id == listStashes {
 		return true
 	}
@@ -394,6 +400,9 @@ func (a *app) runCommand(c command) {
 	}
 	if c.id == resolveConflicts {
 		a.whenSynced(func() { a.recoverMenu(a.syncUI.snap) })
+		return
+	}
+	if a.runExtensionCommand(c) {
 		return
 	}
 	d := a.doc()

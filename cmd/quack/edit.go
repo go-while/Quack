@@ -58,6 +58,7 @@ type document struct {
 	joinUndo    bool
 	conflict    []delta
 	version     uint64
+	serial      uint64 // names the document in revisions for extensions
 	pending     int
 }
 

@@ -133,6 +133,13 @@ func (a *app) finishSave(wait bool) bool {
 			}
 		}
 		batch.reconcile(a)
+		if a.extensions.client != nil {
+			for i := range batch.items {
+				if batch.items[i].err == nil {
+					a.extensionEvent("save", batch.items[i].tab.Name)
+				}
+			}
+		}
 		if len(batch.pending) == 0 {
 			break
 		}
