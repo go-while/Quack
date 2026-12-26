@@ -637,6 +637,7 @@ func (a *app) render() {
 	}
 	a.fitSidebar()
 	a.bindEditor()
+	a.syncFind()
 	a.full()
 	if a.welcome == nil || a.win.pondProgram == 0 {
 		a.fill(0, 0, a.w, a.h, a.bg)

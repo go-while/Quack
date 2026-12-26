@@ -421,6 +421,7 @@ func (a *app) finishIncremental(accept bool) {
 	s, d := a.keys.emacs.search, a.doc()
 	a.keys.emacs.search = nil
 	if !accept {
+		a.kept = nil
 		a.cancelScan()
 		if d != nil && d.version == s.version {
 			d.carets = s.carets

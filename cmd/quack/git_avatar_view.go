@@ -26,7 +26,7 @@ func makeAvatarBadge(name, email string) avatarBadge {
 	}
 	if strings.TrimSpace(name) == "" {
 		name, _, _ = strings.Cut(email, "@")
-		if _, login, ok := strings.Cut(name, "+"); ok && githubAvatar(email) != "" {
+		if _, login, ok := strings.Cut(name, "+"); ok && noreplyAddress.MatchString(email) {
 			name = login
 		}
 	}

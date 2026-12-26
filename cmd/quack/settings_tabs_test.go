@@ -58,7 +58,7 @@ func TestSettingsGroups(t *testing.T) {
 		for id, want := range map[setting]settingsGroup{
 			firstTheme: appearanceSettings, interfaceFamily: appearanceSettings, fontFamily: appearanceSettings, sizeUp: appearanceSettings, heightUp: appearanceSettings,
 			firstKeyboard: shortcutSettings, firstPreset: shortcutSettings, shortcutFilter: shortcutSettings, firstShortcut: shortcutSettings, showNumbers: editorSettings, showCurrent: editorSettings, fontLigatures: editorSettings, wordWrapSetting: editorSettings,
-			indentGuides: editorSettings, smoothCaretBlink: editorSettings, showMinimap: editorSettings, mapWider: editorSettings,
+			indentGuides: editorSettings, smoothCaretBlink: editorSettings, hideFindOnBlur: editorSettings, showMinimap: editorSettings, mapWider: editorSettings,
 			bounceEdges: scrollingSettings, scrollPastEnd: scrollingSettings, speedSlider: scrollingSettings, smoothSlider: scrollingSettings, powerSlider: scrollingSettings,
 			loadFolderSetting: extensionsSettings, reloadSetting: extensionsSettings, enableLSP: projectSettings, semanticHighlighting: projectSettings, autoFetchSetting: projectSettings, firstAvatar: projectSettings, clearCaches: projectSettings,
 		} {

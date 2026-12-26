@@ -222,7 +222,7 @@ func (a *app) toggleSearch(id commandID) {
 	if !a.quick {
 		a.scheduleSearch()
 	}
-	if !a.findOpen() && a.focus != "search" {
+	if !a.findOpen() && !a.searchFocused() {
 		label := "Case sensitive"
 		if a.options.IgnoreCase {
 			label = "Ignore case"
@@ -245,11 +245,21 @@ const searchControlsHeight = 29
 
 func (a *app) searchFilters() box {
 	// Opening the first preview adds a status bar. Keep the results under the pointer.
-	if a.quick || a.search.text == "" || a.h-statusHeight-a.barHeight() < 135 {
+	if a.quick || a.search.text == "" && !a.replacingProject() || a.h-statusHeight-a.barHeight() < 135 {
 		return box{}
 	}
 	row := a.searchRow()
-	return box{0, row.y + row.h + a.changesHeader(), a.Width - 1, searchControlsHeight}
+	return box{0, row.y + row.h + a.changesHeader(), a.Width - 1, a.replaceRowHeight() + searchControlsHeight}
+}
+
+// The options below the replacement field.
+func (a *app) searchStrip() box {
+	row := a.searchFilters()
+	if row.h > 0 {
+		row.y += row.h - searchControlsHeight
+		row.h = searchControlsHeight
+	}
+	return row
 }
 
 type searchFilter struct {
@@ -262,7 +272,7 @@ type searchFilter struct {
 // Use the same boxes for drawing, hover and clicks. Fill the row down to
 // the line below it, like the buttons above a comparison.
 func (a *app) searchFilterButtons() [3]searchFilter {
-	row := a.searchFilters()
+	row := a.searchStrip()
 	filters := [3]searchFilter{
 		{id: matchCase, icon: iconMatchCase, on: !a.options.IgnoreCase},
 		{id: wholeWord, icon: iconWholeWord, on: a.options.WholeWord},
@@ -278,7 +288,7 @@ func (a *app) searchFilterButtons() [3]searchFilter {
 
 // Up and down arrows beside the options, while there are matches to visit.
 func (a *app) searchSteps() box {
-	row := a.searchFilters()
+	row := a.searchStrip()
 	if row.h == 0 || a.sidebarResults() != &a.resultList || a.quickResults || a.matchCount == 0 {
 		return box{}
 	}
@@ -299,13 +309,15 @@ func (a *app) drawSearchOptions() {
 	if row.h == 0 {
 		return
 	}
-	y := row.y
+	y := a.searchStrip().y
 	if v, h := a.searchDetail(); h > 0 {
 		a.drawSearchDetail(v, a.contentBottom()-h, h)
 	}
 	a.clip = row
-	a.fill(0, y, a.Width-1, searchControlsHeight, a.top)
-	a.fill(0, y+row.h-1, a.Width-1, 1, a.border)
+	a.fill(0, row.y, a.Width-1, row.h, a.top)
+	a.drawReplaceRow()
+	a.clip = row
+	a.fill(0, y+searchControlsHeight-1, a.Width-1, 1, a.border)
 	filters := a.searchFilterButtons()
 	for _, f := range filters {
 		a.toolIcon(f.box, f.icon, a.overSidebar(f.box), f.on)

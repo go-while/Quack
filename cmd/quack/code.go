@@ -72,8 +72,27 @@ func (a *palette) token(b []byte) (int, ink) {
 // bar appears after the first frame.
 func (a *app) projectDuckArea() box {
 	x := a.Width + (a.w-a.Width)/2
-	y := (a.barHeight()+a.h-statusHeight)/2 - 52
-	return box{x - projectDuckSize/2, y - projectDuckSize/2, projectDuckSize, projectDuckSize}
+	y, _ := a.startTop()
+	return box{x - projectDuckSize/2, y, projectDuckSize, projectDuckSize}
+}
+
+// The top of the duck, moved up if that makes room for a tip at the end.
+func (a *app) startTop() (y int, tip bool) {
+	bottom := a.h - statusHeight
+	y = (a.barHeight()+bottom)/2 - 52 - projectDuckSize/2
+	high := bottom - tipMargin - tipRows*tipRow - keyRow - a.startActionsTop() - len(startActions)*keyRow
+	if high < a.barHeight()+8 {
+		return y, false
+	}
+	return min(y, high), true
+}
+
+// Where a tip goes, one empty row below the actions.
+func (a *app) startTip() (box, bool) {
+	_, show := a.startTop()
+	w := min(480, a.w-a.Width-24)
+	last := a.startActionBox(len(startActions) - 1)
+	return box{last.x + (last.w-w)/2, last.y + 2*keyRow, w, tipRows * tipRow}, show && w > 0
 }
 
 // The actions below the duck, while no file is open.
@@ -143,9 +162,9 @@ func (a *app) tickRootCopy(now time.Time) {
 	}
 }
 
-func (a *app) startActionBox(i int) box {
-	duck := a.projectDuckArea()
-	y := duck.y + duck.h
+// How far the actions start below the top of the duck.
+func (a *app) startActionsTop() int {
+	y := projectDuckSize + 10
 	name, path := a.startHeadings()
 	if name {
 		y += 37
@@ -153,8 +172,13 @@ func (a *app) startActionBox(i int) box {
 	if path {
 		y += 32
 	}
+	return y
+}
+
+func (a *app) startActionBox(i int) box {
+	duck := a.projectDuckArea()
 	w := min(300, a.w-a.Width-20)
-	return box{duck.x + (duck.w-w)/2, y + 10 + i*keyRow, w, keyRow}
+	return box{duck.x + (duck.w-w)/2, duck.y + a.startActionsTop() + i*keyRow, w, keyRow}
 }
 
 func (a *app) codeView() {
@@ -220,6 +244,7 @@ func (a *app) codeView() {
 			over := region == v.region
 			a.commandRow(b, b.x+10, v.label, a.shortcutLabel(v.key), over, false, over && a.link.start == v.region)
 		}
+		a.drawTip()
 		return
 	}
 	if d.binary() {
@@ -289,7 +314,7 @@ func (a *app) plainDrawCodePane(s scrollList, d *document, edge, right int) {
 	if find {
 		target = a.matchSummary().target
 		selected = cursor{d.main().lo(), d.main().hi()}
-		if !target.empty() {
+		if a.findFocused() && !target.empty() {
 			at = target.lo()
 		}
 		q = a.field.text
@@ -340,9 +365,9 @@ func (a *app) plainDrawCodePane(s scrollList, d *document, edge, right int) {
 		num := a.muted
 		if active && line == act {
 			num = a.fg
-			// While Find is open the target is the place to look.
+			// While typing in Find the target is the place to look.
 			// Changed lines keep one fill per kind of change.
-			if a.prefs.HighlightLine && !find && (p == nil || p.hunkAt(row) == nil) {
+			if a.prefs.HighlightLine && !(find && a.findFocused()) && (p == nil || p.hunkAt(row) == nil) {
 				a.fill(pane.x, y, pane.w, a.lh, a.lineBG)
 			}
 		}

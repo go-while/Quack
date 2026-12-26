@@ -292,9 +292,9 @@ func (a *app) dragInput(f *input, x int) {
 }
 
 func (a *app) blurSearch() {
-	if a.focus == "search" {
+	if a.searchFocused() {
 		a.focus = "code"
-		if a.findOpen() {
+		if a.findFocused() {
 			// A sidebar filter takes the focus without closing Find.
 			a.focus = "dialog"
 		}
@@ -305,6 +305,7 @@ func (a *app) blurSearch() {
 func (a *app) mouse(e event) {
 	a.extensions.input = time.Now()
 	a.bindEditor()
+	a.syncFind()
 	a.setSymbolModifier(e)
 	if a.titleBarMouse(e) {
 		return
@@ -385,6 +386,9 @@ func (a *app) mouse(e event) {
 	if e.kind == evDown && e.button == 1 && e.x < a.Width-splitGrab && !a.popupOpen() && !a.confirming() {
 		if b := a.searchSteps(); b.has(e.x, e.y) {
 			a.stepResult(e.x < b.x+b.w/2)
+			return
+		}
+		if a.pressReplaceRow(e) {
 			return
 		}
 		if a.searchFilters().has(e.x, e.y) {
@@ -555,6 +559,7 @@ func (a *app) mouse(e event) {
 	if e.kind == evMouse {
 		a.refreshSymbolLink()
 		icon := cursorArrow
+		replaceField, replaceAll := a.replaceRow()
 		hit, virtual := a.gutterHit(x, y)
 		region := a.editorRegion(x, y)
 		mergeIcon, overMerge := a.mergePointer(x, y)
@@ -593,8 +598,10 @@ func (a *app) mouse(e event) {
 			icon = cursorArrow
 		case a.clearBox().has(x, y):
 			icon = cursorHand
-		case searchRow.has(x, y):
+		case searchRow.has(x, y) || replaceField.has(x, y):
 			icon = cursorText
+		case replaceAll.has(x, y):
+			icon = cursorHand
 		case region == editorMinimap || region == editorScrollbar || x < a.Width && a.sidebarTrack(a.sidebarAt(y).scrollList).has(x, y):
 			icon = cursorArrow
 		case a.fieldButtonAt(x, y) != noField:
@@ -687,7 +694,11 @@ func (a *app) mouse(e event) {
 		if a.confirming() || a.dialog == "conflict" {
 			return
 		}
-		a.dialogAction(dismissPanel)
+		if a.findFocused() {
+			a.blurFind()
+		} else {
+			a.dialogAction(dismissPanel)
+		}
 	}
 	if e.button == 1 && a.onSplitCorner(x, y) {
 		if doubleClick {
@@ -1097,6 +1108,9 @@ func (a *app) dialogMouse(e event, oldX, oldY int, action func(dialogPart)) bool
 		a.stopScroll()
 		a.paint = true
 		if id == queryField || id == replaceField {
+			if a.dialog == "" {
+				a.dialog = a.findMode()
+			}
 			if id == replaceField {
 				a.focus = "replacement"
 				a.uncoverMatch()

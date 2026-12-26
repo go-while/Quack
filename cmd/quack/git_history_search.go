@@ -57,7 +57,7 @@ func (q historyQuery) matches(c historyCommit, message string) bool {
 
 func (a *app) historyField() *input {
 	h := a.history
-	if h == nil || h.file != "" || h.inspect != nil || a.searchMode() || a.focus == "search" {
+	if h == nil || h.file != "" || h.inspect != nil || a.searchMode() || a.searchFocused() {
 		return nil
 	}
 	return h.query
@@ -154,7 +154,7 @@ func (a *app) historyFieldKey(e event) bool {
 	if a.focus != "historyQuery" {
 		return false
 	}
-	if e.ctrl && (e.key == "Q" || e.key == "P" || e.key == "Tab" || e.key == "R" || e.shift && (e.key == "G" || e.key == "F")) {
+	if e.ctrl && (e.key == "Q" || e.key == "P" || e.key == "Tab" || e.key == "R" || e.shift && (e.key == "G" || e.key == "F" || e.key == "H")) {
 		return false
 	}
 	switch e.key {

@@ -53,7 +53,7 @@ func TestAvatarIdentity(t *testing.T) {
 	for email, want := range map[string]string{
 		"123456+username@users.noreply.github.com": "https://avatars.githubusercontent.com/u/123456?s=64",
 		"legacy-user@users.noreply.github.com":     "https://github.com/legacy-user.png?size=64",
-		"123+helper[bot]@users.noreply.github.com": "https://avatars.githubusercontent.com/u/123?s=64",
+		"123+helper[bot]@users.noreply.github.com": "",
 		"../../user@users.noreply.github.com":      "", "user@users.noreply.github.com.evil.test": "", "@users.noreply.github.com": "", "": ""} {
 		if got := githubAvatar(email); got != want {
 			t.Errorf("%s: %q", email, got)
@@ -518,8 +518,8 @@ func TestAvatarRemoteChange(t *testing.T) {
 			t.Fatal("avatar lookups kept the old remote", a.notice)
 		}
 		a.avatars.start(root)
-		if a.avatars.resolver.hasGitHub(context.Background()); a.avatars.resolver.repo != want {
-			t.Fatal("wrong GitHub repository", a.avatars.resolver.repo)
+		if a.avatars.resolver.hasHost(context.Background()); a.avatars.resolver.repo != want {
+			t.Fatal("wrong repository", a.avatars.resolver.repo)
 		}
 	}
 	check("")

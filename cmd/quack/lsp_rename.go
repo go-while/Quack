@@ -173,22 +173,8 @@ func (a *app) applyRename(s lspSnapshot, files []renameFile) error {
 	a.insertTabs(added...)
 	for i, f := range files {
 		t := tabs[f.name]
-		d := t.doc
 		t.Preview = false
-		at, delta := d.main().Head, 0
-		for _, op := range changes[i] {
-			if at < op.a {
-				break
-			}
-			if at <= op.b {
-				at = op.a + len(op.text)
-				break
-			}
-			delta += len(op.text) - (op.b - op.a)
-		}
-		d.snippet = nil
-		d.apply(changes[i], false)
-		d.set(point(d.boundary(at + delta)))
+		t.doc.applyInPlace(changes[i])
 	}
 	a.editDone()
 	return nil

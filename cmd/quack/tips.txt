@@ -1,0 +1,87 @@
+# The "Did you know?" tips on the start screen. Quack picks one each time a
+# project window opens.
+#
+# One tip per line. Put keys between backticks to draw them as keycaps, using
+# Quack's own shortcuts from commands.go, such as `Ctrl+P`. The screen shows the
+# user's shortcut instead if they changed it, and skips a tip whose command has
+# no shortcut in their setup.
+#
+# Keep a tip to two lines on screen. "go test ./cmd/quack -run Tips" checks that
+# and catches shortcuts that don't exist. Blank lines and # comments are ignored.
+
+# Getting around
+Press `Alt+Left` and `Alt+Right` to hop back and forward through the places you've been.
+`Alt+Q` flips between your last two tabs. Great for comparing notes!
+Lost your place? `Ctrl+Shift+Backspace` takes you back to your last edit.
+Closed a tab too soon? `Ctrl+Shift+T` brings it right back.
+`Ctrl+1` jumps straight to your first tab. The other numbers work too.
+`Ctrl+G` goes to any line. Try 123:45 for a column, or 75% to go most of the way down.
+Standing on a bracket? `Ctrl+Shift+\` finds its other half.
+`Ctrl+Shift+E` shows where the current file lives in the tree.
+`Ctrl+Tab` and `Ctrl+Shift+Tab` stroll through your tabs in order.
+
+# Finding things
+In `Ctrl+P`, add a position like main.go:27 to land right on that line.
+In `Ctrl+P`, type @ and a name to find a declaration in the current file.
+Project search finds your unsaved edits too. Give `Ctrl+Shift+F` a try!
+After a project search, `F4` and `Shift+F4` walk you through the results.
+`F3` repeats your last search, even after you've closed the find panel.
+`Ctrl+Shift+H` replaces text across the whole project. You review it before saving.
+`Ctrl+Alt+R` replaces text only inside the block you selected.
+While searching, `Alt+C` matches case and `Alt+W` matches whole words.
+Right-click a folder and pick Search in Folder to keep a search nice and small.
+
+# Many cursors
+`Ctrl+D` selects the next match of a word, so you can edit them all together.
+Feeling brave? `Ctrl+Alt+D` selects every match in the file at once.
+Grabbed one match too many? `Ctrl+Shift+D` skips it and moves to the next.
+`Alt+Click` drops another cursor wherever you like.
+`Ctrl+Alt+Up` and `Ctrl+Alt+Down` stack up cursors, one line at a time.
+Select a few lines and press `Ctrl+Shift+L` to get a cursor at the end of each.
+`Alt+Shift+Drag` selects a neat rectangle of text.
+Cursor went astray? `Ctrl+Shift+U` undoes the move and leaves your text alone.
+
+# Editing
+`Alt+Up` and `Alt+Down` carry a line up or down with you.
+`Alt+Shift+Down` makes a copy of the line right below.
+`Ctrl+/` turns lines into comments, and back again.
+Nothing selected? `Ctrl+C` copies the whole line anyway.
+`Ctrl+J` joins a line with the one below it.
+`Ctrl+Shift+K` makes a line disappear. No selecting needed!
+`Ctrl+Space` finishes a word using the ones nearby.
+`Alt+Shift+Right` grows your selection step by step, and `Alt+Shift+Left` shrinks it.
+`Ctrl+Alt+Right` stops at each part of a name like getUserID.
+`Ctrl+Shift+V` pastes text with its indentation just as you copied it.
+Select some text and type a quote or a bracket to wrap it.
+Long lines? `Alt+Z` wraps them to fit your window.
+Doing the same edit again and again? Record it with Start Recording Macro in `Ctrl+Shift+P`.
+
+# Files and tabs
+Off for a coffee? Close the window whenever you like. Quack keeps your drafts.
+`Ctrl+N` gives you a blank page. You can name it later, when you save.
+A tab with an italic title is a preview. `Ctrl+Enter` keeps it open.
+`Ctrl+Shift+S` saves all your edited files in one go.
+Right-click a tab to pin it, so it stays put while you tidy up the rest.
+`Ctrl+Shift+C` copies the file's path and your position, ready to share.
+Your project can live on a server. Open it over SSH, and your drafts stay at home.
+
+# Git
+`Ctrl+Shift+G` gathers all your Git changes in one place.
+`F7` and `Shift+F7` hop between the Git changes in a file.
+`F8` and `Shift+F8` take you from one changed file to the next.
+Click the branch name in the status bar to see your project's history as a graph.
+Who wrote this line? Run Toggle Current Line Blame from `Ctrl+Shift+P`.
+Compare with Last Save in `Ctrl+Shift+P` shows what you changed since you saved.
+
+# Code
+With a language server on, `F12` takes you to where a symbol is defined.
+With a language server on, `Shift+F12` finds everywhere a symbol is used.
+With a language server on, `Ctrl+F2` renames a symbol everywhere.
+
+# Making Quack yours
+Do you speak Vim or Emacs? So does Quack! Press `Ctrl+Shift+M` to switch.
+`Ctrl+,` opens Settings, with themes, fonts and more to play with.
+Coming from another editor? Settings has shortcut presets that will feel like home.
+Tiny text? `Ctrl+=` makes your code bigger, and `Ctrl+0` puts it back.
+Forgot what a shortcut does? Type it into `Ctrl+Shift+P` to find out.
+Click the duck to waddle over to another project.

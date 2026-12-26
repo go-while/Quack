@@ -247,7 +247,7 @@ func (a *app) searchDetail() (result, int) {
 	}
 	// Take the leftover space so the last result above isn't cut in half.
 	row := a.searchRow()
-	rows := a.contentBottom() - searchControlsHeight - searchDetailHeight - row.y - row.h - a.changesHeader() - treePad
+	rows := a.contentBottom() - searchControlsHeight - a.replaceRowHeight() - searchDetailHeight - row.y - row.h - a.changesHeader() - treePad
 	height := searchDetailHeight
 	// On a tall desktop reserve three lines of context for long hits.
 	if rows >= 24*a.sidebarStride()+searchDetailLine {

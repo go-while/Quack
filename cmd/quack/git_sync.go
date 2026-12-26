@@ -450,7 +450,7 @@ func (a *app) pollSync(now time.Time) {
 				!maps.Equal(u.fetched, fetched) || !maps.Equal(old.Refs, next.Refs) {
 				a.paint = true
 			}
-			// Avatar lookups remember the GitHub repository they started with.
+			// Avatar lookups remember the host repository they started with.
 			if err == nil && u.urls != next.URLs {
 				u.urls = next.URLs
 				if a.avatars.ctx != nil {

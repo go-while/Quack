@@ -23,6 +23,8 @@ func (a *app) form() *input {
 		return &a.search
 	case "replacement":
 		return &a.replacement
+	case replaceFocus:
+		return &a.projectReplace.field
 	case "dialog":
 		return &a.field
 	case "commands":
@@ -248,6 +250,16 @@ func (a *app) modalKey(e event) bool {
 		}
 		return true
 	}
+	if a.findOpen() && e.ctrl && e.shift && !e.alt && e.key == "H" {
+		a.openProjectReplace()
+		return true
+	}
+	if a.findOpen() && e.ctrl && e.alt && e.key == "R" {
+		if !a.finder.selection {
+			a.runCommand(command{id: replaceSelection})
+		}
+		return true
+	}
 	if a.findOpen() && e.ctrl && (e.key == "H" || e.key == "F") {
 		if a.finder.selection || a.doc().readOnly && e.key == "H" {
 			return true
@@ -255,10 +267,6 @@ func (a *app) modalKey(e event) bool {
 		if a.doc().binary() && e.key == "F" {
 			a.finder.hex = e.alt
 			a.finder.index = 0
-		}
-		if e.key == "H" && e.shift && !a.doc().binary() {
-			a.runCommand(command{id: replaceSelection})
-			return true
 		}
 		a.focus = "dialog"
 		if e.key == "H" && !a.doc().binary() {
@@ -549,11 +557,12 @@ func (a *app) shortcutAction(e event) {
 			return
 		case "P", "F":
 			if k == "F" && !e.shift {
-				a.prompt("find")
+				a.promptFind("find")
 				return
 			}
 			a.quickCompare = false
 			a.quick = k == "P"
+			a.projectReplace.open = false
 			a.setSearchFolder("")
 			query := a.search.text
 			if !a.quick && a.focus == "code" {
@@ -570,7 +579,7 @@ func (a *app) shortcutAction(e event) {
 			a.scheduleSearch()
 			return
 		case "H":
-			a.prompt("replace")
+			a.promptFind("replace")
 			return
 		case "G":
 			a.prompt("goto")
@@ -620,7 +629,11 @@ func (a *app) shortcutAction(e event) {
 			a.closeHunk()
 			return
 		}
-		if a.searchOpen() || a.focus == "search" {
+		if a.focus == "code" && a.findOpen() {
+			a.dialogAction(dismissPanel)
+			return
+		}
+		if a.searchOpen() || a.projectReplace.open || a.searchFocused() {
 			a.clearSearch()
 			return
 		}
@@ -675,7 +688,10 @@ func (a *app) shortcutAction(e event) {
 		a.rename(name)
 		return
 	}
-	if a.focus == "search" {
+	if a.projectReplaceKey(e) {
+		return
+	}
+	if a.searchFocused() {
 		switch k {
 		case "Down", "Up":
 			delta := 1

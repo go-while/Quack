@@ -752,9 +752,7 @@ func (a *app) statusMouse(e event, wasY int) bool {
 		case statusWrap:
 			a.setWrap(a.wrapPath(), false)
 		case statusGit, statusBranch, statusBranches, statusKeyboard, statusFormat:
-			if a.findOpen() {
-				a.dialogAction(dismissPanel)
-			}
+			a.blurFind()
 			switch id {
 			case statusKeyboard:
 				a.runCommand(command{id: pickKeyboardMode})

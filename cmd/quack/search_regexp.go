@@ -53,12 +53,7 @@ func compilePattern(query string, o matchOptions) (*linePattern, error) {
 // Anchors and word boundaries still see the text before from.
 func (p *linePattern) next(b []byte, from int) (int, int) {
 	for from < len(b) {
-		re, base := p.start, 0
-		if from > 0 {
-			_, n := utf8.DecodeLastRune(b[:from])
-			re, base = p.after, from-n
-		}
-		x := re.FindSubmatchIndex(b[base:])
+		x, base := p.submatch(b, from)
 		if x == nil {
 			break
 		}
@@ -69,6 +64,16 @@ func (p *linePattern) next(b []byte, from int) (int, int) {
 		from = base + x[2] + max(1, n)
 	}
 	return -1, -1
+}
+
+// Groups are relative to base. The first is the whole expression.
+func (p *linePattern) submatch(b []byte, from int) (x []int, base int) {
+	re := p.start
+	if from > 0 {
+		_, n := utf8.DecodeLastRune(b[:from])
+		re, base = p.after, from-n
+	}
+	return re.FindSubmatchIndex(b[base:]), base
 }
 
 // ripgrep only picks the files to scan. Without assertions the expression
@@ -154,6 +159,13 @@ func (m matcher) scanLines(ctx context.Context, t *tree, line *int, hit func(int
 
 // Test a hit against its own line. Only the text just before it matters.
 func (m matcher) matchesLine(t *tree, c cursor) bool {
+	b, at := lineAround(t, c)
+	i, j := m.next(b, at)
+	return i == at && j == at+c.hi()-c.lo()
+}
+
+// The line of a hit, starting shortly before it, and where the hit starts.
+func lineAround(t *tree, c cursor) ([]byte, int) {
 	start := max(0, c.lo()-utf8.UTFMax)
 	b := t.read(start, min(t.len(), c.hi()+64<<10))
 	at := c.lo() - start
@@ -163,6 +175,5 @@ func (m matcher) matchesLine(t *tree, c cursor) bool {
 	if n := bytes.IndexByte(b[at:], '\n'); n >= 0 {
 		b = b[:at+n]
 	}
-	i, j := m.next(b, at)
-	return i == at && j == at+c.hi()-c.lo()
+	return b, at
 }

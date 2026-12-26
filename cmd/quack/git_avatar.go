@@ -50,7 +50,7 @@ func clearAvatarCache() error {
 type avatarRecord struct {
 	URL         string `json:",omitempty"`
 	Pixels      []byte `json:",omitempty"`
-	CheckedRepo string `json:",omitempty"` // hashed GitHub repository for fallback results
+	CheckedRepo string `json:",omitempty"` // hashed host repository that was asked first
 	Expires     time.Time
 	transient   bool // keep stale pixels on outages, discard confirmed misses
 }
@@ -88,13 +88,16 @@ func readAvatar(path string) avatarRecord {
 }
 
 func (r *avatarResolver) load(ctx context.Context, key, email, id string, stale func(avatarRecord)) avatarRecord {
-	path := r.cachePath(key)
+	path := r.cachePath(r.cacheKey(ctx, key))
 	old := readAvatar(path)
+	if githubBot(email) && strings.HasPrefix(old.URL, "https://avatars.githubusercontent.com/u/") && strings.HasSuffix(old.URL, "?s=64") {
+		old = avatarRecord{} // older versions cached the pattern
+	}
 	if time.Now().Before(old.Expires) {
 		// The cache is shared across projects. A fallback from an older
-		// version or a different repo hasn't tried this GitHub history.
+		// version or a different repo hasn't tried this repository's history.
 		fallback := old.URL == "" || strings.HasPrefix(old.URL, gravatarPrefix)
-		if !fallback || !commitHex.MatchString(id) || !r.hasGitHub(ctx) || old.CheckedRepo == sessionID(r.repo) {
+		if !fallback || !commitHex.MatchString(id) || !r.hasHost(ctx) || old.CheckedRepo == sessionID(r.repo) {
 			return old
 		}
 	}

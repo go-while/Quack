@@ -167,7 +167,7 @@ func (a *app) captureWorld() *world {
 		w.Search = s
 	}
 	if a.findOpen() {
-		w.Find = &savedFind{a.dialog, a.field.text, a.replacement.text}
+		w.Find = &savedFind{a.findMode(), a.field.text, a.replacement.text}
 	}
 	if c := a.comparison; c != nil {
 		w.Compare = &savedCompare{compareKinds[c.kind], []byte(c.name)}
@@ -276,7 +276,7 @@ func (a *app) restoreFocus(focus string) {
 	case "review":
 		ok = a.review != nil
 	case "dialog", "replacement":
-		ok = a.findOpen()
+		ok = a.findFocused()
 	}
 	if !ok {
 		a.focus = old

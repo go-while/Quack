@@ -430,8 +430,8 @@ func (a *app) diffViewChanged(old preferences) {
 
 func (a *app) revisionPress(e event) bool {
 	p := a.revision
-	if a.findOpen() && (e.y < a.barHeight()+revisionBar || p.right != a.revisionSide(e.x, e.y)) {
-		a.dialogAction(dismissPanel)
+	if a.findFocused() && (e.y < a.barHeight()+revisionBar || p.right != a.revisionSide(e.x, e.y)) {
+		a.blurFind()
 	}
 	if e.y < a.barHeight()+revisionBar {
 		if e.button == 1 {

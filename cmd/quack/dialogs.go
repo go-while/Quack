@@ -44,7 +44,7 @@ func (a *app) findBarHeight() int {
 	}
 	field := max(36, a.fieldLine()+8)
 	h := field + 16
-	if a.dialog == "replace" {
+	if a.findMode() == "replace" {
 		h += field + 6
 	}
 	return h
@@ -83,7 +83,7 @@ func (a *app) findBar(h, field int) dialogLayout {
 		l.parts[nextMatch] = box{end + 42, mid - 16, 32, 32}
 	}
 	l.parts[queryField] = box{start, y + 8, end - start, field}
-	if a.dialog == "replace" {
+	if a.findMode() == "replace" {
 		y += field + 14
 		if !a.finder.selection {
 			l.parts[replaceOne] = box{first, y + (field-34)/2, button, 34}
@@ -156,7 +156,7 @@ func (a *app) dialogLayout() dialogLayout {
 	}
 	if a.finder.selection {
 		h += 44 + extra
-	} else if a.dialog == "replace" {
+	} else if a.findMode() == "replace" {
 		h += 44 + extra
 		if w < 396 {
 			h += 42
@@ -190,7 +190,7 @@ func (a *app) dialogLayout() dialogLayout {
 	l.parts[prevMatch] = box{x + w - 106, y + 12 + extra/2, 30, 30}
 	l.parts[nextMatch] = box{x + w - 75, y + 12 + extra/2, 30, 30}
 	l.parts[dismissPanel] = box{x + w - 36, y + 12 + extra/2, 28, 30}
-	if a.dialog == "replace" {
+	if a.findMode() == "replace" {
 		buttonY := y + 54 + extra + extra/2
 		fieldW := w - 38 - 10 - 200
 		if w < 396 {
@@ -226,7 +226,6 @@ func (l *dialogLayout) textBox(id dialogPart) box {
 }
 
 func (a *app) gotoOpen() bool { return a.dialog == "goto" || a.dialog == "ex" || a.dialog == "saveAs" }
-func (a *app) findOpen() bool { return a.dialog == "find" || a.dialog == "replace" }
 func (a *app) confirming() bool {
 	return a.dialog == "restoreRevision" || a.dialog == "download" || a.dialog == "stage" || a.dialog == "close" || a.dialog == "trash" || a.dialog == "switch" || a.dialog == "keepBranch"
 }
@@ -330,9 +329,8 @@ func (a *app) dialogAction(id dialogPart) {
 		a.toggleSearch(wholeWord)
 	case dismissPanel, closeCancel:
 		if a.findOpen() {
-			if a.findQuery() != "" {
-				a.lastFind, a.lastHex = a.findQuery(), a.finder.hex
-			}
+			a.recordFind()
+			a.kept = nil
 			a.finder.selection, a.finder.hex = false, false
 			a.finder.summary = findSummary{}
 		}
@@ -363,7 +361,7 @@ func (a *app) dialogAction(id dialogPart) {
 		if d := a.doc(); d == nil || d.binary() || d.readOnly {
 			return
 		}
-		if a.dialog == "replace" {
+		if a.findMode() == "replace" {
 			a.dialog, a.focus = "find", "dialog"
 		} else {
 			a.dialog, a.focus = "replace", "replacement"
@@ -545,7 +543,7 @@ func (a *app) findPanel(l dialogLayout) {
 		a.noteRight(b.x+b.w-12, b.y+b.h/2+4, label, a.dim)
 	}
 	toggle := iconRight
-	if a.dialog == "replace" {
+	if a.findMode() == "replace" {
 		toggle = iconDown
 		a.dialogField(l, replaceField, "Replace with")
 		if !a.finder.selection {

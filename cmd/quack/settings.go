@@ -25,6 +25,7 @@ const (
 	indentGuides
 	wordWrapSetting
 	smoothCaretBlink
+	hideFindOnBlur
 	enableLSP
 	semanticHighlighting
 	showMinimap
@@ -230,6 +231,8 @@ func (a *app) changeSetting(id setting) {
 		p.IndentGuides = !p.IndentGuides
 	case id == smoothCaretBlink:
 		p.SmoothCaretBlink = !p.SmoothCaretBlink
+	case id == hideFindOnBlur:
+		p.KeepFind = !p.KeepFind
 	case id == enableLSP:
 		p.EnableLSP = !p.EnableLSP
 	case id == semanticHighlighting:

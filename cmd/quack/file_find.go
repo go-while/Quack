@@ -144,7 +144,7 @@ func (a *app) searchFile(query string, reverse bool) {
 	c := d.main()
 	// A Normal-mode search lands on the start of the match. Start the
 	// next forward search one character later to avoid finding it again.
-	vim := a.prefs.KeyboardMode == vimMode && !a.findOpen() && !d.binary()
+	vim := a.prefs.KeyboardMode == vimMode && !a.findFocused() && !d.binary()
 	if vim && !reverse && c.empty() {
 		c = point(d.root.next(c.Head))
 	}

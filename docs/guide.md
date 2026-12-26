@@ -29,6 +29,8 @@ Open the command palette with `Ctrl+Shift+P` and choose **Switch Project** to cl
 
 With no file open, click the duck in the center of the editor to switch projects, or the project path below it to copy the path. You can also right-click the title bar duck and choose **Switch Project** or **New Window**. Middle-click the title bar duck to open a new window, or drag it to move the current window.
 
+Below the duck, **Did you know?** shows a random tip each time you open a project. Its keys follow your [keyboard mode](#keyboard-mode) and [custom shortcuts](#custom-shortcuts). To add or change a tip, edit [tips.txt](../cmd/quack/tips.txt).
+
 The welcome pond uses your theme and keeps moving while the window has focus, even without mouse or keyboard input. It pauses when Quack loses focus, a dialog opens or a project is opening. On detected software renderers, the pond stays still. Opening a file or folder directly skips the pond entirely.
 
 Choose **Open remote** to enter an [SSH URL](#remote-folders-over-ssh). Press Enter to connect or Esc to cancel. Once a local or remote folder opens, start typing to search the project. Press Esc to return to the editor. Opening a file directly puts the cursor in the file.
@@ -168,7 +170,11 @@ The **.\*** icon beside them, or Alt+R in the project search field, reads the pr
 
 Find sits below the code and floats over it in small windows. It shows which match you are on, such as **2 of 14**. Counting stops after 10,000 matches and skips files over 1 MiB. The next match has an outline until you select it. Click the arrow buttons or press Enter and Shift+Enter to move between matches. Use ↑ and ↓ in the search field to recall recent searches. Quack keeps up to 32 submitted queries of at most 4 KiB per search mode in memory for this window. Press Esc to cancel a long search.
 
-Expand the chevron for Replace. Its first button selects the next match as **Find next**, then becomes **Replace**. Tab switches fields and Ctrl+Enter replaces all matches. To limit changes to one block, select it and press `Ctrl+Shift+H`. The **Selection** panel replaces matches only in that block. Undo reverses the whole operation. Whole-file Replace All leaves one cursor. Use Select All Occurrences to keep a selection at each match instead.
+Clicking outside Find closes it. To keep it open while you edit and switch tabs, turn off **Hide find/replace on blur** in **Settings → Editor**. It then stays until you click its **X** or press Esc. Ctrl+F returns to it.
+
+Expand the chevron for Replace. Its first button selects the next match as **Find next**, then becomes **Replace**. Tab switches fields and Ctrl+Enter replaces all matches. To limit changes to one block, select it and press `Ctrl+Alt+R`. The **Selection** panel replaces matches only in that block. Undo reverses the whole operation. Whole-file Replace All leaves one cursor. Use Select All Occurrences to keep a selection at each match instead.
+
+Press `Ctrl+Shift+H` to search and replace across the project. **Replace with** appears below the project search, and Tab switches between the two. Press Enter there or click **Replace all**, then confirm. Quack replaces every match in the list and skips binary and read-only files. If a match changed since the search, it leaves all files alone. The files open as unsaved drafts, each with a single undo step. Review them, then press Ctrl+Shift+S to save all. In a regular expression search, `$1` and `${name}` insert a group. A search that stops at 3,000 matches has to be narrowed first. To replace within one folder, use **Search in Folder** before pressing the shortcut.
 
 In any text field, double-click to select a word or triple-click to select the whole value. Hold Ctrl to move or delete by word and Shift to extend a selection. Each field has its own undo and redo history. For example, Ctrl+Z while renaming a file restores the previous name without undoing a code edit.
 
@@ -213,7 +219,8 @@ Closing an edited tab prompts you to save, discard or cancel. Enter saves by def
 | Delete backward or forward, removing any intervening whitespace on the first press and the token on the next | Ctrl+Backspace or Ctrl+Delete |
 | Skip a match by moving only the newest selection | Ctrl+Shift+D |
 | Split the selection into cursors at the end of each selected line | Ctrl+Shift+L |
-| Replace all in one selected block | Ctrl+Shift+H |
+| Search and replace across the project | Ctrl+Shift+H, Tab between fields, Enter |
+| Replace all in one selected block | Ctrl+Alt+R |
 | Select, delete or join lines | Ctrl+L, Ctrl+Shift+K or Shift+Delete, Ctrl+J |
 | Move lines up or down | Alt+Up or Alt+Down |
 | Duplicate lines above or below | Alt+Shift+Up or Alt+Shift+Down |
@@ -564,7 +571,23 @@ The panel is hidden in Git Changes, search results, a file's list of commits and
 
 - **Local initials only** is the default. Quack draws initials in a consistent color without contacting an avatar service.
 - **Disabled** hides avatars and makes no avatar requests.
-- **Remote avatars** shows initials while Quack looks up visible authors. GitHub noreply addresses provide an account ID or username. For GitHub repositories, Quack can also send the repository name and commit ID to the [GitHub commits API](https://docs.github.com/en/rest/commits/commits#get-a-commit). It uses an existing GitHub token, GitHub CLI login or noninteractive Git credential when available. If GitHub can't identify the author of a local commit, Quack checks the remote-tracking branches for a published commit with the same author email and tries its ID. If GitHub has no image, Quack sends a [SHA-256 hash of the normalized email](https://docs.gravatar.com/rest/hash/) to Gravatar.
+- **Remote avatars** shows initials while Quack looks up visible authors. It tries the repository's Git host, then Gravatar, and keeps the initials if neither has a picture.
+
+Quack picks the host from the `origin` remote, or from the first other remote on a supported host:
+
+| Host | What Quack asks |
+|---|---|
+| GitHub | [Commits API](https://docs.github.com/en/rest/commits/commits#get-a-commit) |
+| GitLab.com | [GraphQL API](https://docs.gitlab.com/api/graphql/) |
+| Bitbucket Cloud | [Commits API](https://developer.atlassian.com/cloud/bitbucket/rest/api-group-commits/) |
+| Codeberg and Gitea.com | Their Gitea-compatible commits API |
+| Gitee | Its commits API |
+
+Quack sends the host the repository name and a commit ID. If the host can't identify the author of a local commit, Quack checks the remote-tracking branches for a published commit with the same author email and tries its ID. Self-hosted servers and other hosts go straight to Gravatar.
+
+For private repositories, Quack uses the credential Git has saved for that host, without prompting. For GitHub it first tries `GH_TOKEN`, `GITHUB_TOKEN` and the GitHub CLI login. If the host refuses the credential, Quack asks again without it. GitHub noreply addresses already contain an account ID or username, so Quack gets those pictures from GitHub whichever host the repository uses. Bots such as GitHub Actions show their app's logo in GitHub repositories.
+
+If the host has no picture, Quack sends a [SHA-256 hash of the normalized email](https://docs.gravatar.com/rest/hash/) to Gravatar. When the host itself points to a Gravatar, Quack requests that one.
 
 Remote mode stores image URLs and thumbnails in `quack/git-avatars` under the operating system's cache directory. Cached pictures work offline. Quack refreshes them after seven days and remembers missing pictures for six hours. Temporary errors get a shorter retry interval. Switching to either local mode cancels pending requests and leaves the disk cache in place.
 

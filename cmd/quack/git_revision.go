@@ -70,7 +70,7 @@ func (a *app) closeRevision() {
 		}
 		a.revision = nil
 		a.bindEditor()
-		if a.dialog == "restoreRevision" || a.findOpen() || a.gotoOpen() {
+		if a.dialog == "restoreRevision" || a.findFocused() || a.gotoOpen() {
 			a.dialog, a.focus = "", "code"
 		}
 		a.paint = true
@@ -131,7 +131,8 @@ func (a *app) previewRevision(c historyCommit, restore bool) {
 		a.message("Choose a text file up to 32 MiB")
 		return
 	}
-	if a.findOpen() || a.gotoOpen() {
+	a.blurFind()
+	if a.gotoOpen() {
 		a.dialogAction(dismissPanel)
 	}
 	a.closeHunk()

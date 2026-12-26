@@ -38,6 +38,7 @@ type preferences struct {
 	ScrollSpeed, SmoothFactor, AdaptivePower      float64
 	OverscrollBounce, ScrollPastEnd               bool
 	EnableLSP                                     bool `json:",omitempty"`
+	KeepFind                                      bool `json:",omitempty"` // when it loses the focus
 	SemanticHighlighting                          bool
 }
 

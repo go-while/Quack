@@ -39,7 +39,7 @@ func TestReplaceWithinSelection(t *testing.T) {
 	d := a.doc()
 	d.root = tiny("a a a a")
 	d.set(cursor{5, 2})
-	press(a, "H", ctrl|shift)
+	press(a, "R", ctrl|alt)
 	if !a.finder.selection || a.field.text != "" {
 		t.Fatal("scope")
 	}
@@ -54,14 +54,14 @@ func TestReplaceWithinSelection(t *testing.T) {
 	if contents(d.root) != "a a a a" || d.main() != (cursor{5, 2}) {
 		t.Fatal("scoped undo")
 	}
-	press(a, "H", ctrl|shift)
+	press(a, "R", ctrl|alt)
 	a.typed("a")
 	clickPart(a, replaceEvery)
 	if contents(d.root) != "a   a" || d.main() != (cursor{3, 2}) {
 		t.Fatal("delete", contents(d.root), d.main())
 	}
 	d.set(point(0))
-	press(a, "H", ctrl|shift)
+	press(a, "R", ctrl|alt)
 	if a.dialog != "" {
 		t.Fatal("empty selection opened whole file replace")
 	}
@@ -73,12 +73,12 @@ func TestSidebarPreservesFindMode(t *testing.T) {
 			a := previewApp(t)
 			a.open("a.go")
 			a.focus = focus
-			press(a, "H", ctrl|shift)
+			press(a, "R", ctrl|alt)
 			if a.dialog != "" {
 				t.Fatal("opened whole-file Replace without a selection")
 			}
 			a.doc().set(cursor{0, 5})
-			press(a, "H", ctrl|shift)
+			press(a, "R", ctrl|alt)
 			if !a.finder.selection || a.dialog != "replace" {
 				t.Fatal("lost selection scope")
 			}

@@ -494,6 +494,7 @@ func (a *app) openRequestedFile(name string) {
 }
 
 func (a *app) loadProject(file string) {
+	a.pickTip()
 	if a.session != nil {
 		a.session.capture = a.captureWorld
 		if a.World != nil {

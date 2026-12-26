@@ -49,7 +49,7 @@ func (a *app) vimKey(e *event) bool {
 			if f.field != nil {
 				return false
 			}
-			if a.changes.open != nil || a.comparison != nil || a.gitView != nil || a.history != nil {
+			if a.findOpen() || a.changes.open != nil || a.comparison != nil || a.gitView != nil || a.history != nil {
 				return false
 			}
 		}
