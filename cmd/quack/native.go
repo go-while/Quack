@@ -414,6 +414,11 @@ func (w *window) next(ms int) (event, bool) {
 		if r.continuous == C.QUACK_PAN_PIXELS {
 			e.panPixels(w.layoutScale)
 		}
+	} else if e.kind == C.SDL_EVENT_DROP_FILE && r.text != nil {
+		// SDL's Cocoa delegate sends Launch Services URLs as file drops.
+		if raw := C.GoString(r.text); strings.HasPrefix(raw, "quack://extensions/install?") {
+			e.kind, e.file = evRaise, raw
+		}
 	} else if e.kind == evRaise && r.file != 0 {
 		name := cgo.Handle(r.file)
 		e.file = name.Value().(string)

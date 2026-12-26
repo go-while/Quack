@@ -11,7 +11,7 @@ func (a *app) control(id setting, b box) bool {
 	s := a.settings
 	s.controls = append(s.controls, settingControl{b, id})
 	if !s.open && id == s.focus {
-		if id == fontFamily || id == interfaceFamily || id == clearCaches || id >= firstTheme && id != shortcutFilter && id < firstShortcut {
+		if id == fontFamily || id == interfaceFamily || id == clearCaches || id >= firstTheme && id != shortcutFilter && id != extensionFilter && id < firstShortcut {
 			a.focusRing(b, actionRadius)
 		}
 		return true

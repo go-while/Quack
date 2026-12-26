@@ -1,0 +1,287 @@
+package main
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/QuackEditor/Quack/internal/registry"
+)
+
+func pondListing() registry.Entry {
+	return registry.Entry{ID: "test.pond", Name: "Pond", Version: "1.0.0", API: 1, Author: "Duck", Description: "Swim here", Categories: []string{"Water"}, Repository: "https://example.org/pond.git", Commit: strings.Repeat("c", 40)}
+}
+
+func TestRegistryCache(t *testing.T) {
+	isolatedAvatarCache(t)
+	a := extensionApp(t)
+	c := &a.extensions.catalog
+	defer c.stop()
+	e := pondListing()
+	thumb := avatarFixture(t)
+	e.Icon = fmt.Sprintf("%x", sha256.Sum256(thumb))
+	var malformed atomic.Bool
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/registry.json":
+			if malformed.Load() {
+				fmt.Fprint(w, "{")
+				return
+			}
+			json.NewEncoder(w).Encode(registry.Index{Format: 1, Extensions: []registry.Entry{e}})
+		case "/images/" + e.Icon + ".png":
+			w.Write(thumb)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+	old := registryHTTP
+	registryHTTP = server.Client()
+	defer func() { registryHTTP = old }()
+	source := server.URL + "/registry.json"
+	fetch := func() {
+		c.stop()
+		c.sources = []string{source}
+		c.indexes = make(map[string]*registry.Index)
+		c.problems = make(map[string]string)
+		c.cached = make(map[string]bool)
+		c.results = make(chan registryResult, 2)
+		c.remaining = 1
+		go readRegistry(context.Background(), source, c.results)
+		waitExtensions(t, a, "registry", func() bool { return c.remaining == 0 })
+		if len(c.entries) != 1 || c.entries[0].ID != e.ID {
+			t.Fatalf("missing cached entries %+v", c)
+		}
+		if im := readRegistryImage(context.Background(), source, e.Icon); im == nil {
+			t.Fatal("missing thumbnail")
+		}
+	}
+	fetch()
+	if len(c.problems) > 0 {
+		t.Fatal(c.problems)
+	}
+	malformed.Store(true)
+	fetch()
+	if len(c.problems) != 1 {
+		t.Fatal("did not report malformed feed")
+	}
+	server.Close()
+	fetch()
+	a.manageExtensions()
+	a.extensionSection(discoverSection)
+	a.typed("duck WATER")
+	if len(a.matchingListings()) != 1 {
+		t.Fatal("offline search failed", a.settings.keys.filter.text)
+	}
+	a.typed(" nonsense")
+	if len(a.matchingListings()) != 0 {
+		t.Fatal("ignored search text")
+	}
+}
+
+func TestRegistryPriorityAndSettings(t *testing.T) {
+	a := extensionApp(t)
+	const other = "https://private.example.org/extensions/registry.json"
+	must(t, saveExtensionConfig(func(cfg *extensionConfig) error { cfg.Registries = []string{other}; return nil }))
+	sources := registryURLs(scanExtensions().registries)
+	if !slices.Equal(sources, []string{registry.Official, other}) {
+		t.Fatal(sources)
+	}
+	first := pondListing()
+	shadow := first
+	shadow.Repository = "https://other.example.org/pond"
+	another := shadow
+	another.ID = "other.ext"
+	c := &a.extensions.catalog
+	c.sources = sources
+	c.indexes = map[string]*registry.Index{other: {Extensions: []registry.Entry{shadow, another}}, registry.Official: {Extensions: []registry.Entry{first}}}
+	c.merge()
+	if len(c.entries) != 2 || c.byID[first.ID].Repository != first.Repository || c.byID[another.ID].source != other {
+		t.Fatal(c.entries)
+	}
+	if !strings.Contains(c.byID[another.ID].provenance(), other) {
+		t.Fatal("ambiguous attribution")
+	}
+	a.manageExtensions()
+	a.extensionSection(updatesSection)
+	v := a.extensions.installed[0]
+	v.ID, v.Version = first.ID, "0.9.9"
+	v.source.URL = shadow.Repository
+	if len(a.matchingListings()) != 0 {
+		t.Fatal("cross-repository update")
+	}
+	v.source.URL = first.Repository
+	if len(a.matchingListings()) != 1 {
+		t.Fatal("missing upgrade")
+	}
+	c.indexes[registry.Official] = &registry.Index{Delisted: []string{first.ID}}
+	c.merge()
+	if !c.delisted[first.ID] || len(c.entries) != 1 || len(a.matchingListings()) != 0 {
+		t.Fatal("delisted ID reappeared")
+	}
+}
+
+func TestRegistryPinnedInstall(t *testing.T) {
+	a := extensionApp(t)
+	address, commit := packageRepo(t)
+	e := pondListing()
+	e.Repository = address
+	e.Commit = commit(map[string]string{"main.ts": "old", "quack.json": packageManifest})
+	second := commit(map[string]string{"main.ts": "new", "quack.json": strings.Replace(packageManifest, "1.0.0", "1.1.0", 1)})
+	commit(map[string]string{"main.ts": "broken"})
+	install := func(label, contents string) {
+		t.Helper()
+		a.installListing(listing{Entry: e})
+		waitPackage(t, a)
+		if a.picker == nil || a.extensions.pending == nil || a.extensions.pending.Commit != e.Commit {
+			t.Fatalf("no pinned approval %v", a.notice)
+		}
+		pickMenu(t, a, label+" Pond")
+		waitExtensions(t, a, "install", func() bool { return a.extensions.scanning == nil })
+		v := a.extensions.byID(e.ID)
+		if v == nil || v.source.Commit != e.Commit || v.Version != e.Version {
+			t.Fatalf("wrong version %+v", v)
+		}
+		b, err := os.ReadFile(filepath.Join(v.dir, "main.ts"))
+		if err != nil || string(b) != contents {
+			t.Fatal(err, string(b))
+		}
+	}
+	install("Install", "old")
+	e.Version, e.Commit = "1.1.0", second
+	install("Update", "new")
+	for _, bad := range []registry.Entry{{Repository: address, ID: "other.pond", Commit: second}, {Repository: address, Version: "1.2.0", Commit: second}, {Repository: address, Commit: strings.Repeat("0", 40)}, {Repository: "file:///does-not-exist", Commit: second}} {
+		if p, err := fetchVersion(context.Background(), bad); err == nil || p != nil {
+			t.Fatal("accepted mismatched or unavailable package", bad)
+		}
+	}
+	a.askUninstall(a.extensions.byID(e.ID))
+	pickMenu(t, a, "Uninstall Pond")
+	waitExtensions(t, a, "remove", func() bool { return a.extensions.scanning == nil })
+	if a.extensions.byID(e.ID) != nil {
+		t.Fatal("pinned version survived uninstall")
+	}
+}
+
+func TestRegistryExternalLink(t *testing.T) {
+	a := extensionApp(t)
+	e := pondListing()
+	raw := e.InstallURL()
+	must(t, rememberProject(a.root))
+	got := recordActivations(t, a.session)
+	if !forwardInstall(context.Background(), raw) || <-got != raw {
+		t.Fatal("not forwarded")
+	}
+	if forwardInstall(context.Background(), raw+"&approve=yes") {
+		t.Fatal("forwarded invalid link")
+	}
+	a.receiveInstall(raw)
+	a.pollExtensions(time.Now())
+	if a.picker == nil || a.extensions.stopFetch != nil || !strings.Contains(strings.Join(menuNames(a), " "), e.Repository) {
+		t.Fatal("missing source confirmation")
+	}
+	press(a, "Return", 0)
+	if a.picker != nil || a.extensions.stopFetch != nil || a.extensions.pending != nil {
+		t.Fatal("Enter should cancel")
+	}
+	if path, err := desktopPath("file:///tmp/my%20file"); err != nil || path != "/tmp/my file" {
+		t.Fatal(path, err)
+	}
+}
+
+func TestRegistryTabs(t *testing.T) {
+	for _, width := range []int{540, 1100} {
+		a := settingsApp(width)
+		a.showSettings(extensionsSettings)
+		s := a.settings
+		for _, section := range []setting{registriesSection, updatesSection, installedSection, discoverSection} {
+			a.settingsView()
+			b := s.discovery.tabs[section-discoverSection]
+			x, y := b.x+b.w/2, b.y+b.h/2
+			if got := a.settingsHit(x, y); got != section {
+				t.Fatalf("tab %d hit %d", section, got)
+			}
+			if a.settingsHit(b.x, b.y) == section {
+				t.Fatal("upper corner should be outside the slant")
+			}
+			a.settingsMouse(event{kind: evDown, x: x, y: y, button: 1})
+			if s.discovery.section != section || s.pressed != 0 {
+				t.Fatal("tabs should switch on press")
+			}
+			a.settingsMouse(event{kind: evUp, x: x, y: y, button: 1})
+		}
+		a.settingsView()
+		if a.shortcutField() == nil {
+			t.Fatal("discovery filter not focused")
+		}
+	}
+}
+
+func TestRegistryAddAndRemove(t *testing.T) {
+	a := extensionApp(t)
+	a.manageExtensions()
+	a.extensionSection(registriesSection)
+	a.changeExtensionSetting(addRegistrySetting)
+	if a.picker == nil || a.picker.submit == nil {
+		t.Fatal("missing registry prompt")
+	}
+	const address = "https://tools.example.test/registry.json"
+	a.picker.field.set(address)
+	press(a, "Return", 0)
+	waitExtensions(t, a, "registry addition", func() bool { return a.extensions.scanning == nil })
+	if !slices.Equal(a.extensions.registries, []string{address}) {
+		t.Fatal(a.extensions.registries)
+	}
+	a.changeExtensionSetting(firstRegistry + 1)
+	pickMenu(t, a, "Remove registry")
+	waitExtensions(t, a, "registry removal", func() bool { return a.extensions.scanning == nil })
+	if len(a.extensions.registries) != 0 || len(a.extensions.installed) != 1 {
+		t.Fatal("removing a registry changed installed extensions")
+	}
+}
+
+func TestRegistryDetailActions(t *testing.T) {
+	a := settingsApp(1000)
+	a.showSettings(extensionsSettings)
+	e := pondListing()
+	e.Readme = strings.Repeat("x", 60000) + "\n\nTail"
+	c := &a.extensions.catalog
+	c.sources = []string{registry.Official}
+	c.indexes = map[string]*registry.Index{registry.Official: {Extensions: []registry.Entry{e}}}
+	c.merge()
+	a.extensionSection(discoverSection)
+	a.showListing(e.ID)
+	a.settingsView()
+	if got := strings.Join(a.settings.discovery.lines, ""); got != strings.ReplaceAll(e.Readme, "\n", "") {
+		t.Fatal("lost content while wrapping the README")
+	}
+	var install, back box
+	for _, control := range a.settings.controls {
+		switch control.id {
+		case installDetail:
+			install = control.box
+		case backListing:
+			back = control.box
+		}
+	}
+	if install.w == 0 || back.w != install.w || back.x != install.x || back.y <= install.y+install.h {
+		t.Fatalf("expected Back below Install, got %+v and %+v", back, install)
+	}
+	for _, kind := range []int{evDown, evUp} {
+		a.settingsMouse(event{kind: kind, x: back.x + back.w/2, y: back.y + back.h/2, button: 1})
+	}
+	if !a.settings.browsing() || a.settings.discovery.section != discoverSection {
+		t.Fatal("Back did not return to discovery")
+	}
+}

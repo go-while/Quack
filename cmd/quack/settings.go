@@ -64,6 +64,7 @@ type settingsPage struct {
 	group          settingsGroup
 	tabs           settingsTabs
 	keys           shortcutPage
+	discovery      discoveryPage
 	fonts          []fontChoice // for the open menu
 	family         setting      // the control that opened it
 	controls       []settingControl
@@ -129,7 +130,15 @@ func (a *app) settingsHit(x, y int) setting {
 		return 0
 	}
 	if y >= topBar {
+		if s.group == extensionsSettings {
+			if id := s.discovery.tabAt(x, y); id != 0 {
+				return id
+			}
+		}
 		for _, c := range s.controls {
+			if c.id >= discoverSection && c.id <= registriesSection {
+				continue
+			}
 			if c.has(x, y) && (c.id < firstShortcut || y >= s.keys.listTop) {
 				return c.id
 			}
@@ -166,7 +175,7 @@ func (a *app) changeSetting(id setting) {
 		return
 	}
 	switch {
-	case id == shortcutFilter:
+	case (id == shortcutFilter || id == extensionFilter):
 		return
 	case id == backToEditor:
 		a.toggleSettings()
@@ -294,7 +303,7 @@ func (a *app) settingsMouse(e event) {
 		} else if !s.open && (button != noButton || id != 0 || overTab) {
 			icon = cursorHand
 		}
-		if id == shortcutFilter && !s.open {
+		if (id == shortcutFilter || id == extensionFilter) && !s.open {
 			icon = cursorText
 		}
 		if a.win != nil {
@@ -324,7 +333,9 @@ func (a *app) settingsMouse(e event) {
 			a.pressed = button
 		} else if overTab {
 			a.showSettings(group)
-		} else if id == shortcutFilter {
+		} else if id >= discoverSection && id <= registriesSection {
+			a.extensionSection(id)
+		} else if id == shortcutFilter || id == extensionFilter {
 			s.focus = id
 			a.clickInput(&s.keys.filter, s.keys.filterBox, e)
 		} else if id.slider() {
@@ -364,7 +375,7 @@ func (a *app) revealSetting(id setting) {
 		}
 		y := view.offset() + c.y - view.header
 		above := 8
-		if id == shortcutFilter {
+		if id == shortcutFilter || id == extensionFilter {
 			y, above = s.keys.filterTop+8, 0
 		} else if id >= firstShortcut {
 			above += s.keys.filterBox.h + 22 // clear of the filter

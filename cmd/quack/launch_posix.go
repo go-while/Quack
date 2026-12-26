@@ -29,3 +29,6 @@ func attachStartupPipe(cmd *exec.Cmd, w *os.File) {
 	cmd.Env = append(os.Environ(), startupEnv+"=3")
 	cmd.ExtraFiles = []*os.File{w}
 }
+
+// Linux/BSD use the desktop entry, macOS the application bundle.
+func registerProtocol() error { return nil }

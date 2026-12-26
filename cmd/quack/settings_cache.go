@@ -1,5 +1,10 @@
 package main
 
+import (
+	"errors"
+	"os"
+)
+
 // Keep the live documents, undo history, viewport and Git selection intact.
 // Only discard data that Quack can rebuild from those inputs.
 func (a *app) clearCaches() {
@@ -28,11 +33,20 @@ func (a *app) clearCaches() {
 		p.draft.clearCaches()
 	}
 
-	// Avatars are currently the only disk cache. Never remove the parent
+	a.extensions.catalog.stop()
+	// Never remove the parent
 	// directory: on Windows it can also contain the Quack installation.
 	done := make(chan error, 1)
 	a.clearingCaches = done
-	go func() { done <- clearAvatarCache() }()
+	go func() {
+		err := clearAvatarCache()
+		registryDisk.Lock()
+		if dir := registryCacheDir(); dir != "" {
+			err = errors.Join(err, os.RemoveAll(dir))
+		}
+		registryDisk.Unlock()
+		done <- err
+	}()
 	a.paint = true
 }
 

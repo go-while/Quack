@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en" data-theme="quack">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{.Title}}</title>
+  <meta name="description" content="{{.Description}}">
+  <link rel="canonical" href="https://quackeditor.com/extensions/{{.Path}}">
+  <link rel="icon" href="/favicon.ico">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/extensions/directory.css">
+  <script src="/extensions/directory.js" defer></script>
+</head>
+<body>
+<header>
+  <a href="/" aria-label="Quack home"><img width="112" height="28" src="/assets/icons/quack/in-app/wordmark.svg" alt="Quack"></a>
+  <a class="publish" href="https://github.com/QuackEditor/extensions/issues/new?template=submit.yml">Publish an extension ↗</a>
+</header>
+{{define "summary"}}
+  <div class="summary">
+    {{if .Icon}}<img class="icon" loading="lazy" src="{{image .Icon}}" alt="">{{else}}<span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 5h5a3 3 0 1 1 6 0h5v5a3 3 0 1 0 0 6v5h-5a3 3 0 1 0-6 0H4v-5a3 3 0 1 1 0-6Z"/></svg></span>{{end}}
+    <div><strong>{{.Name}}</strong> <small>v{{.Version}}</small>
+      <div class="meta">{{.Author}} · {{.Stars}} ★ · API {{.API}}</div>
+    </div>
+  </div>
+  <p>{{.Description}}</p>
+  {{range .Categories}}<span class="category">{{.}}</span>{{end}}
+{{end}}
+{{with .Detail}}
+<a href="/extensions/">← Quack Extensions</a>
+<article>
+  <h1>{{.Name}}</h1>
+  <div class="panel">
+    {{template "summary" .}}
+    <p class="meta">{{.ID}} · {{or .License "License unspecified"}} · Quack extension API {{.API}}{{if .Tag}} · {{.Tag}}{{end}}</p>
+    <p class="meta">Registered commit <code>{{.Commit}}</code></p>
+    <a href="{{.WebURL}}">Source repository ↗</a> {{if .Issues}} · <a href="{{.Issues}}">Issues ↗</a>{{end}}
+  </div>
+  <section class="installation">
+    <a class="install" href="{{install .}}">Install in Quack</a>
+    <p>Confirm the source and permissions in Quack. Extensions run third-party code. A listing does not guarantee safety.</p>
+    <p>No link handler? Use <b>Extensions → Install from Git</b> with this URL. A direct Git install follows the repository’s default branch.</p>
+    <div class="copy"><input aria-label="Git URL" readonly value="{{.Repository}}"><button>Copy URL</button></div>
+  </section>
+  {{if .Screenshots}}<h2>Screenshots</h2>{{range .Screenshots}}<a href="{{image .}}"><img loading="lazy" class="shot" src="{{image .}}" alt="Extension screenshot"></a>{{end}}{{end}}
+  {{if .Readme}}<h2>README</h2><div class="readme">{{.Readme}}</div>{{end}}
+</article>
+{{else}}
+<h1>Quack Extensions</h1>
+<div class="filters">
+  <input type="search" placeholder="Search extensions or authors" aria-label="Search extensions">
+  <select aria-label="Category"><option value="">All categories</option>{{range .Categories}}<option>{{.}}</option>{{end}}</select>
+  <select aria-label="Sort"><option>Name</option><option>Stars</option><option>Author</option></select>
+</div>
+<p class="meta" role="status">{{len .Entries}} results</p>
+<div class="cards">
+  {{range .Entries}}<a class="panel" href="/extensions/{{.ID}}/" data-id="{{.ID}}" data-name="{{.Name}}" data-author="{{.Author}}" data-stars="{{.Stars}}">{{template "summary" .}}</a>{{end}}
+</div>
+<p class="meta">Extensions run third-party code. Review the source and permissions before installing.</p>
+{{end}}
+<footer><a href="https://github.com/QuackEditor/extensions">Registry and publishing guide ↗</a></footer>
+</body>
+</html>

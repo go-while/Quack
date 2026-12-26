@@ -425,6 +425,10 @@ func (a *app) drawRecent(l welcomeLayout, hit int) {
 }
 
 func (a *app) welcomeEvent(e event) int {
+	if e.kind == evRaise && strings.HasPrefix(e.file, "quack://") {
+		a.receiveInstall(e.file)
+		return 0
+	}
 	if a.titleBarMouse(e) {
 		return 0
 	}

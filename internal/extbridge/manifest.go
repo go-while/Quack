@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 )
 
 const ManifestName = "quack.json"
@@ -25,6 +26,11 @@ type Manifest struct {
 	Name        string             `json:"name"`
 	Version     string             `json:"version"`
 	Description string             `json:"description,omitempty"`
+	Author      string             `json:"author,omitempty"`
+	License     string             `json:"license,omitempty"`
+	Categories  []string           `json:"categories,omitempty"`
+	Icon        string             `json:"icon,omitempty"`
+	Screenshots []string           `json:"screenshots,omitempty"`
 	API         int                `json:"api"`
 	Main        string             `json:"main,omitempty"` // only language servers need no code
 	Commands    map[string]Command `json:"commands,omitempty"`
@@ -108,11 +114,16 @@ func ParseManifest(b []byte) (*Manifest, error) {
 	if err := dec.Decode(m); err != nil {
 		return nil, err
 	}
+	if dec.Decode(new(any)) != io.EOF {
+		return nil, errors.New("unexpected data after the manifest")
+	}
 	return m, m.validate()
 }
 
 func oneLine(s string, limit int) bool {
-	return strings.TrimSpace(s) != "" && len(s) <= limit && !strings.ContainsFunc(s, func(r rune) bool { return r < ' ' || r == 0x7f })
+	return strings.TrimSpace(s) != "" && len(s) <= limit && !strings.ContainsFunc(s, func(r rune) bool {
+		return unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) || r == '\u2028' || r == '\u2029'
+	})
 }
 
 func ValidID(s string) bool { return len(s) <= 64 && idPattern.MatchString(s) }
@@ -145,6 +156,16 @@ func (m *Manifest) validate() error {
 		return errors.New(`permissions.git: must be "read" or "checkout"`)
 	case len(m.Permissions.Accounts) > 10:
 		return errors.New("permissions.accounts: at most 10")
+	}
+	if m.Author != "" && !oneLine(m.Author, 120) || m.License != "" && !oneLine(m.License, 120) ||
+		len(m.Categories) > 10 || slices.ContainsFunc(m.Categories, func(v string) bool { return !oneLine(v, 40) }) {
+		return errors.New("invalid author, license or categories")
+	}
+	imagePath := func(v string) bool {
+		return oneLine(v, 255) && filepath.IsLocal(filepath.FromSlash(v)) && !strings.ContainsAny(v, "\\:") && filepath.ToSlash(filepath.Clean(v)) == v
+	}
+	if m.Icon != "" && !imagePath(m.Icon) || len(m.Screenshots) > 6 || slices.ContainsFunc(m.Screenshots, func(v string) bool { return !imagePath(v) }) {
+		return errors.New("use repository paths for the icon and up to six screenshots")
 	}
 	for id, c := range m.Commands {
 		if !commandPattern.MatchString(id) {

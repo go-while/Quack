@@ -9,7 +9,10 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"strings"
 	"time"
+
+	"github.com/QuackEditor/Quack/internal/registry"
 )
 
 type projectInUse string
@@ -53,6 +56,9 @@ func forwardFile(ctx context.Context, path string) bool {
 // A folder-only editor replies with 1 on connection. Require a distinct
 // acknowledgement for files so an older window can't drop the filename.
 func activationAck(file string) byte {
+	if strings.HasPrefix(file, "quack://") {
+		return 5
+	}
 	if file != "" {
 		return 2
 	}
@@ -97,7 +103,11 @@ func (s *session) handleActivation(ctx context.Context, conn net.Conn, post func
 		s.holdWindow(ctx, conn)
 		return
 	}
-	if file != "" && (s.remote != nil || filepath.Clean(file) != file || !s.projectFile(file)) {
+	if strings.HasPrefix(file, "quack://") {
+		if _, err := registry.ParseInstall(file); err != nil || s.remote != nil {
+			return
+		}
+	} else if file != "" && (s.remote != nil || filepath.Clean(file) != file || !s.projectFile(file)) {
 		return
 	}
 	if post(file) {

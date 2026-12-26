@@ -467,7 +467,7 @@ The helper keeps one server at a time and exits after five minutes without a req
 
 ### Extensions
 
-Extensions add commands, sidebar views and pages, written in TypeScript. Install them from a Git repository. Quack starts one only when you use it, and never waits for it. Manage them in **Settings > Extensions**. See [Extensions](extensions.md).
+Extensions add commands, sidebar views and pages, written in TypeScript. Browse **Discover**, **Installed** and **Updates** in **Settings → Extensions**, or install directly from Git. Quack starts one only when you use it, and never waits for it. See [Quack Extensions](extensions.md).
 
 ### Symbols, snippets and macros
 

@@ -44,7 +44,7 @@ func shortcutSetting(i int, part setting) setting {
 
 // The filter, while it has the focus.
 func (a *app) shortcutField() *input {
-	if s := a.settings; s != nil && s.group == shortcutSettings && s.focus == shortcutFilter && s.keys.recording == 0 {
+	if s := a.settings; s != nil && (s.group == shortcutSettings && s.focus == shortcutFilter || s.browsing() && s.focus == extensionFilter) && s.keys.recording == 0 {
 		return &s.keys.filter
 	}
 	return nil
@@ -58,6 +58,9 @@ func (a *app) settingsText() (handled bool) {
 	}
 	if s.keys.recording != 0 {
 		return true
+	}
+	if s.browsing() && s.focus == 0 && a.prefs.KeyboardMode != vimMode {
+		s.focus = extensionFilter
 	}
 	if s.group == shortcutSettings && s.focus == 0 && a.prefs.KeyboardMode != vimMode {
 		s.focus = shortcutFilter
@@ -159,12 +162,15 @@ func (a *app) changeShortcut(id setting) {
 // Ctrl+F returns to the filter, also in Vim and Emacs, which move with it.
 func (a *app) findShortcut(e event) bool {
 	s := a.settings
-	if s == nil || s.group != shortcutSettings || s.open || a.shortcutField() != nil || e.stroke() != "Ctrl+F" {
+	if s == nil || s.group != shortcutSettings && !s.browsing() || s.open || a.shortcutField() != nil || e.stroke() != "Ctrl+F" {
 		return false
 	}
 	s.focus = shortcutFilter
+	if s.browsing() {
+		s.focus = extensionFilter
+	}
 	s.keys.filter.selectAll()
-	a.revealSetting(shortcutFilter)
+	a.revealSetting(s.focus)
 	a.paint = true
 	return true
 }
@@ -172,15 +178,18 @@ func (a *app) findShortcut(e event) bool {
 // Keys for the filter and the rows. The rest work as in the other groups.
 func (a *app) shortcutKey(e event) bool {
 	s := a.settings
-	if s.group != shortcutSettings {
+	if s.group == extensionsSettings && s.discovery.detail != "" && e.key == "Escape" {
+		a.showListing("")
+		return true
+	}
+	if s.group != shortcutSettings && !(s.browsing() && s.focus == extensionFilter) {
 		return false
 	}
-	rows := a.matchingShortcuts()
 	focus := func(id setting) {
 		s.focus = id
 		a.revealSetting(id)
 	}
-	if s.focus == shortcutFilter {
+	if s.focus == shortcutFilter || s.focus == extensionFilter {
 		f := &s.keys.filter
 		switch e.key {
 		case "Tab", "PageUp", "PageDown":
@@ -189,7 +198,11 @@ func (a *app) shortcutKey(e event) bool {
 			s.focus = 0 // keep the text and the matches
 		case "Up":
 		case "Down", "Return", "Keypad Enter":
-			if len(rows) > 0 {
+			if s.browsing() {
+				if rows := a.matchingListings(); len(rows) > 0 {
+					focus(firstListing + 2*setting(rows[0]))
+				}
+			} else if rows := a.matchingShortcuts(); len(rows) > 0 {
 				focus(shortcutSetting(rows[0], editShortcut))
 			}
 		default:
@@ -205,6 +218,7 @@ func (a *app) shortcutKey(e event) bool {
 	if !ok || e.key != "Up" && e.key != "Down" {
 		return false
 	}
+	rows := a.matchingShortcuts()
 	at := slices.Index(rows, i)
 	if e.key == "Up" {
 		at--

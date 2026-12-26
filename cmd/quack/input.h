@@ -32,6 +32,9 @@ static Input pollInput(int timeout, SDL_Window *win, Frame *frame, QuackTouchpad
         return r;
     }
     switch (e.type) {
+    case SDL_EVENT_DROP_FILE:
+        r.text = e.drop.data;
+        break;
     case SDL_EVENT_USER:
         r.file = (uintptr_t)e.user.data1;
         break;
