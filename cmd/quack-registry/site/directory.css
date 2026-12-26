@@ -1,10 +1,12 @@
 body { max-width: 1000px; margin: auto; padding: 0 var(--edge) 3rem; overflow-wrap: anywhere }
-header, footer, .summary, .filters, .copy { display: flex; align-items: center; gap: 12px }
+header, footer, .detail-heading, .summary, .filters, .copy { display: flex; align-items: center; gap: 12px }
 header { justify-content: space-between; padding: 32px 0 46px }
 footer { margin-top: 40px; border-top: 1px solid var(--line); padding-top: 22px }
 a { color: var(--blue); text-decoration: none; font-weight: 800 }
 a:hover { text-decoration: underline }
 body h1 { font-size: clamp(32px, 5vw, 46px); line-height: 1.15; margin: 20px 0 26px; font-weight: 900 }
+.detail-heading { justify-content: space-between; gap: 24px; margin: 20px 0 26px }
+.detail-heading h1 { margin: 0 }
 .filters { flex-wrap: wrap }
 input, select, .copy button, .publish, .install {
   padding: 10px 16px; border-radius: 12px; background: var(--surface);
@@ -13,7 +15,7 @@ input, select, .copy button, .publish, .install {
 input { flex: 1 1 240px; min-width: 0 }
 .copy input { flex-basis: 0 }
 .copy button, .publish, .install { flex: none; font-weight: 800; color: var(--blue) }
-.install { display: inline-flex; gap: 8px; align-items: center; font-size: 18px; color: var(--water); background: var(--teal) }
+.install { gap: 8px; align-items: center; font-size: 18px; color: var(--water); background: var(--teal) }
 .install:hover, .copy button:hover, .publish:hover { filter: brightness(1.12); text-decoration: none }
 .cards { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(345px,100%),1fr)); gap: 18px; margin-bottom: 30px }
 .panel { padding: 24px; background: var(--surface); border-radius: 18px; border: 1px solid var(--line); font-weight: 600; color: var(--text) }
@@ -23,9 +25,9 @@ input { flex: 1 1 240px; min-width: 0 }
 .meta, small { color: var(--muted); font-size: 15px }
 .category { color: var(--teal); background: var(--wash); padding: 3px 10px; font-size: 14px; border-radius: 12px; margin: 3px 5px 0 0; display: inline-block }
 section { margin: 24px 0 42px }
-article { max-width: 760px }
+article h2 { margin: 32px 0 12px }
 .readme { white-space: pre-wrap; line-height: 1.7 }
-.shot { max-width: 100%; border-radius: 10px }
+.shot { display: block; max-width: 100%; margin-bottom: 20px; border-radius: 10px }
 @media (max-width: 480px) {
   header { gap: 6px; padding: 20px 0 }
   header img { width: 85px; height: auto }
@@ -46,7 +48,8 @@ article .summary strong { display: none }
 article .summary small { font-size: 19px; color: var(--text); font-weight: 800 }
 
 /* Match the homepage download policy. Phones and tablets get a preview. */
-.installation { display: none }
+.install, .installation { display: none }
 @media (width > 740px) and (not (pointer: coarse)) {
+  .install { display: inline-flex }
   .installation { display: block }
 }

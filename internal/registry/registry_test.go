@@ -9,6 +9,9 @@ import (
 func TestIndex(t *testing.T) {
 	entry := Entry{ID: "duck.pond", Name: "Pond", API: 1, Version: "1.2.3", Repository: "https://git.example.test/author/pond.git", Commit: strings.Repeat("a", 40)}
 	encode := func(v Index) []byte { b, _ := json.Marshal(v); return b }
+	shot := strings.Repeat("b", 64)
+	entry.Screenshots = []string{shot}
+	entry.Screenshots2x = map[string]string{shot: strings.Repeat("c", 64)}
 	good := Index{Format: 1, Extensions: []Entry{entry}}
 	if _, err := Parse(encode(good)); err != nil {
 		t.Fatal(err)
@@ -25,6 +28,8 @@ func TestIndex(t *testing.T) {
 		func(e *Entry) { e.ID = "../bad" },
 		func(e *Entry) { e.Icon = "https://evil.test/image" },
 		func(e *Entry) { e.Screenshots = []string{"../foo"} },
+		func(e *Entry) { e.Screenshots2x = map[string]string{shot: "../foo"} },
+		func(e *Entry) { e.Screenshots2x = map[string]string{strings.Repeat("c", 64): shot} },
 		func(e *Entry) { e.Commit = "HEAD" },
 		func(e *Entry) { e.Issues = "javascript:alert(1)" },
 		func(e *Entry) { e.Author = strings.Repeat("x", 130) },

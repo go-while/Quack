@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -17,9 +18,10 @@ import (
 )
 
 const (
-	Official = "https://quackeditor.github.io/extensions/registry.json"
-	MaxBytes = 8 << 20
-	MaxImage = 2 << 20
+	Official      = "https://quackeditor.github.io/extensions/registry.json"
+	MaxBytes      = 8 << 20
+	MaxImage      = 2 << 20
+	MaxScreenshot = 1200
 )
 
 type Index struct {
@@ -29,22 +31,23 @@ type Index struct {
 }
 
 type Entry struct {
-	ID          string   `json:"id"`
-	Name        string   `json:"name"`
-	Version     string   `json:"version"`
-	API         int      `json:"api"`
-	Description string   `json:"description"`
-	Author      string   `json:"author"`
-	License     string   `json:"license"`
-	Categories  []string `json:"categories"`
-	Repository  string   `json:"repository"`
-	Issues      string   `json:"issues,omitempty"`
-	Commit      string   `json:"commit"`
-	Tag         string   `json:"tag,omitempty"`
-	Stars       int      `json:"stars,omitempty"`
-	Readme      string   `json:"readme,omitempty"` // inert text, including newlines
-	Icon        string   `json:"icon,omitempty"`   // sha256 of a PNG in images/
-	Screenshots []string `json:"screenshots,omitempty"`
+	ID            string            `json:"id"`
+	Name          string            `json:"name"`
+	Version       string            `json:"version"`
+	API           int               `json:"api"`
+	Description   string            `json:"description"`
+	Author        string            `json:"author"`
+	License       string            `json:"license"`
+	Categories    []string          `json:"categories"`
+	Repository    string            `json:"repository"`
+	Issues        string            `json:"issues,omitempty"`
+	Commit        string            `json:"commit"`
+	Tag           string            `json:"tag,omitempty"`
+	Stars         int               `json:"stars,omitempty"`
+	Readme        string            `json:"readme,omitempty"` // inert text, including newlines
+	Icon          string            `json:"icon,omitempty"`   // sha256 of a PNG in images/
+	Screenshots   []string          `json:"screenshots,omitempty"`
+	Screenshots2x map[string]string `json:"screenshots2x,omitempty"` // normal digest to high-resolution digest
 }
 
 var (
@@ -135,6 +138,11 @@ func (e Entry) valid() bool {
 	}
 	for _, v := range e.Screenshots {
 		if !digest.MatchString(v) {
+			return false
+		}
+	}
+	for normal, hi := range e.Screenshots2x {
+		if !slices.Contains(e.Screenshots, normal) || !digest.MatchString(hi) {
 			return false
 		}
 	}

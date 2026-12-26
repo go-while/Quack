@@ -20,6 +20,9 @@ func TestDirectory(t *testing.T) {
 		}
 	}
 	e := registry.Entry{ID: "duck.pond", Name: "Pond", Author: "Duck", Repository: "https://git.test/pond.git", Commit: strings.Repeat("a", 40), Version: "1.0.0", API: 1, Readme: "<script>alert(1)</script>", Categories: []string{"Git"}, Screenshots: []string{strings.Repeat("b", 64)}}
+	hi := strings.Repeat("c", 64)
+	e.Screenshots2x = map[string]string{e.Screenshots[0]: hi}
+	e.Screenshots = append(e.Screenshots, strings.Repeat("d", 64))
 	idx := registry.Index{Format: 1, Extensions: []registry.Entry{e}}
 	read := func(name string) string {
 		b, err := os.ReadFile(filepath.Join(root, name))
@@ -36,6 +39,14 @@ func TestDirectory(t *testing.T) {
 	detail := read("extensions/duck.pond/index.html")
 	if strings.Contains(detail, "<script>alert") || strings.Contains(detail, "ZgotmplZ") {
 		t.Fatal("unsafe or blocked markup")
+	}
+	if strings.Count(detail, "srcset=") != 1 || !strings.Contains(detail, hi+".png 2x") ||
+		strings.Count(detail, hi+".png") != 2 || strings.Count(detail, e.Screenshots[1]+".png") != 2 {
+		t.Fatal("expected 2x source and full-size link only for the first screenshot")
+	}
+	heading, _, _ := strings.Cut(detail, `<div class="panel">`)
+	if !strings.Contains(heading, "<h1>Pond</h1>") || !strings.Contains(heading, "Install in Quack") {
+		t.Fatal("missing install action in heading")
 	}
 	for _, want := range []string{"&lt;script&gt;", "quack://extensions/install?", e.Commit, e.Repository, "/images/" + e.Screenshots[0] + ".png", "https://quackeditor.com/extensions/duck.pond/"} {
 		if !strings.Contains(detail, want) {
@@ -65,5 +76,26 @@ func TestThumbnail(t *testing.T) {
 	cfg, err := png.DecodeConfig(&out)
 	if err != nil || cfg.Width != 128 || cfg.Height != 64 {
 		t.Fatal(cfg, err)
+	}
+}
+
+func TestThumbnailDensity(t *testing.T) {
+	for _, tc := range []struct{ width, normal, hi int }{
+		{900, 900, 900}, {2200, 1100, 2200}, {3000, 1200, 2400},
+	} {
+		var in bytes.Buffer
+		if err := png.Encode(&in, image.NewRGBA(image.Rect(0, 0, tc.width, 200))); err != nil {
+			t.Fatal(err)
+		}
+		for limit, want := range map[int]int{registry.MaxScreenshot: tc.normal, 2 * registry.MaxScreenshot: tc.hi} {
+			var out bytes.Buffer
+			if err := thumbnail(in.Bytes(), limit, &out); err != nil {
+				t.Fatal(err)
+			}
+			cfg, err := png.DecodeConfig(&out)
+			if err != nil || cfg.Width != want || cfg.Height != 200*want/tc.width {
+				t.Fatalf("width %d, limit %d: %+v %v", tc.width, limit, cfg, err)
+			}
+		}
 	}
 }
