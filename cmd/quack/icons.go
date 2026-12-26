@@ -89,6 +89,7 @@ const (
 	iconMouse
 	iconWrench
 	iconExtension
+	iconIdea
 	iconCount
 )
 
@@ -118,6 +119,9 @@ func (p *painter) iconMask(id symbol) *image.Alpha {
 		return keyboardMask(id, 2*dpi.px(10))
 	}
 	size := 2 * dpi.px(10)
+	if id == iconIdea {
+		size = 2 * dpi.px(16)
+	}
 	mask := image.NewAlpha(image.Rect(0, 0, size, size))
 	s := float64(dpi)
 	pen := 1.45 * s
@@ -150,6 +154,22 @@ func (p *painter) iconMask(id symbol) *image.Alpha {
 		}
 	}
 	switch id {
+	case iconIdea:
+		// A little smiling bulb. Cut the eyes and smile out of the glass.
+		cover(func(x, y float64) float64 {
+			x, y = (x-center)/s, (y-center)/s+2
+			bulb := math.Min(math.Hypot(x, y)-7.5, max(math.Abs(x)-4, math.Abs(y-7)-2))
+			eye := math.Hypot(math.Abs(x)-3, y+.5) - 1
+			smile := max(math.Abs(math.Hypot(x, y-.8)-2.5)-.65, 1.8-y)
+			return max(bulb, -eye, -smile) * s
+		})
+		pen = 1.8 * s
+		stroke(-3, 10, 3, 10)
+		stroke(-1.5, 13, 1.5, 13)
+		for i := -2; i <= 2; i++ {
+			x, y := math.Sincos(float64(i) * math.Pi / 4)
+			stroke(10*x, -2-10*y, 12*x, -2-12*y)
+		}
 	case iconMatchCase, iconWholeWord:
 		// Lowercase a as a bowl and a stem, shared by Aa and the
 		// bracketed ab.

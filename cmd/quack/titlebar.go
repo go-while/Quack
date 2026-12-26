@@ -355,7 +355,7 @@ func (a *app) drawButtonHint() {
 		label, shortcut = "Save all", "Ctrl+Shift+S"
 	case a.current() == nil && a.focused && a.drag == "" && a.editorRegion(a.mx, a.my) == editorDuck:
 		label = switchProjectLabel
-		button = a.projectDuckArea()
+		button = a.startLayout().duck
 		y = button.y - 34
 	case a.gitView != nil && a.settings == nil && a.sidebarResults() == nil && a.focused && !a.popupOpen() && !a.confirming() && a.commitLayout().button.has(a.mx, a.my):
 		label, shortcut = "Commit"+a.commitCount(), "Ctrl+Enter"

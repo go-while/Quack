@@ -112,7 +112,7 @@ func TestLogoClickAndDrag(t *testing.T) {
 func TestProjectDuckHint(t *testing.T) {
 	a := scrollApp()
 	a.Tabs, a.h, a.focused = nil, 600, true
-	duck := a.projectDuckArea()
+	duck := a.startLayout().duck
 	a.mx, a.my = duck.x+duck.w/2, duck.y+duck.h/2
 	a.drawButtonHint()
 	if a.buttonHint != "Switch Project" || a.buttonHintAt.IsZero() {

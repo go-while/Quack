@@ -12,10 +12,11 @@ import (
 var tipsFile string
 
 const (
-	tipLead   = "Did you know?"
-	tipRow    = 26
-	tipRows   = 2 // the room to make for a tip
-	tipMargin = 12
+	tipTitle  = "Did you know?"
+	tipWidth  = 435 // room for the text, before padding
+	tipPad    = 20
+	tipHeader = 38
+	tipRow    = 28
 )
 
 // A word or a shortcut, with a space before it unless it touches the last one.
@@ -31,7 +32,7 @@ func parseTips(text string) [][]tipPart {
 	for _, line := range strings.Split(text, "\n") {
 		line = strings.TrimSpace(line)
 		if line != "" && line[0] != '#' {
-			list = append(list, parseTip(tipLead+" "+line))
+			list = append(list, parseTip(line))
 		}
 	}
 	return list
@@ -144,19 +145,61 @@ func (a *app) balanceTip(parts []tipPart, width int) []tipLine {
 	return lines
 }
 
-func (a *app) drawTip() {
-	area, ok := a.startTip()
-	if !ok {
+// Mouse hit testing needs the same line count as painting. Only wrap again
+// when the text, font metrics or available width can have changed.
+type tipCache struct {
+	index, width, atlas int
+	keys                *keymap
+	mode                string
+	lines               []tipLine
+}
+
+func (a *app) tipLines(width int) []tipLine {
+	c, keys := &a.tipCache, a.keymap()
+	if c.index != a.tip || c.width != width || c.atlas != a.atlas || c.keys != keys || c.mode != a.prefs.KeyboardMode {
+		lines := a.balanceTip(a.currentTip(), width)
+		*c = tipCache{a.tip, width, a.atlas, keys, a.prefs.KeyboardMode, lines}
+	}
+	return c.lines
+}
+
+func (a *app) measureTip(width, height int) (box, []tipLine) {
+	const bottom = 12
+	if height < tipHeader+tipRow+bottom {
+		return box{}, nil
+	}
+	lines := a.tipLines(min(tipWidth, width-2*tipPad))
+	h := tipHeader + len(lines)*tipRow + bottom
+	if len(lines) == 0 || h > height {
+		return box{}, nil
+	}
+	w := min(360, width)
+	for _, line := range lines {
+		w = max(w, line.width+2*tipPad)
+	}
+	return box{w: w, h: h}, lines
+}
+
+// Match the duck's warm yellow, with a darker amber on light backgrounds.
+func (p *palette) tipAccent() ink {
+	if p.lightBackground() {
+		return 0x965300
+	}
+	return 0xffd264
+}
+
+func (a *app) drawTip(area box, lines []tipLine) {
+	if len(lines) == 0 {
 		return
 	}
-	lines := a.balanceTip(a.currentTip(), area.w)
-	// Leave out a tip that would run into the status bar or a panel.
-	if area.y+len(lines)*tipRow > min(a.h-statusHeight, a.editorBottom()) {
-		return
-	}
-	lead := len(strings.Fields(tipLead))
+	accent := a.tipAccent()
+	a.outlined(area, 14, a.bg.mix(accent, 44), a.bg.mix(accent, 10))
+	left := area.x + (area.w-a.width(&a.strong, tipTitle)-34)/2
+	a.icon(iconIdea, left+14, area.y+22, accent)
+	a.label(&a.strong, left+34, area.y+27, tipTitle, accent)
+	color := a.dim.mix(a.fg, 120)
 	for i, line := range lines {
-		x, mid := area.x+(area.w-line.width)/2, area.y+i*tipRow+tipRow/2
+		x, mid := area.x+(area.w-line.width)/2, area.y+tipHeader+i*tipRow+tipRow/2
 		for j, p := range line.parts {
 			if j > 0 {
 				x += a.tipSpace(line.parts[j-1], p)
@@ -164,13 +207,8 @@ func (a *app) drawTip() {
 			if p.key {
 				a.drawShortcut(x, mid, area.w, p.text, a.fg, false, false)
 			} else {
-				color := a.dim
-				if lead > 0 {
-					color = a.fg
-				}
 				a.text(x, mid+5, p.text, color)
 			}
-			lead--
 			x += a.tipPartWidth(p)
 		}
 	}

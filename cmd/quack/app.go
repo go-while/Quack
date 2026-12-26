@@ -79,6 +79,7 @@ type app struct {
 	link                       editorLink
 	rootCopied                 time.Time // until when the start screen confirms it
 	tip                        int       // on the start screen
+	tipCache                   tipCache
 	symbolHeld                 bool
 	linkedSymbol               cursor
 	saveHover                  barButton

@@ -2,10 +2,8 @@ package main
 
 import (
 	"bytes"
-	"path/filepath"
 	"strconv"
 	"strings"
-	"time"
 	"unicode/utf8"
 )
 
@@ -68,119 +66,6 @@ func (a *palette) token(b []byte) (int, ink) {
 	return 1, a.dim
 }
 
-// Keep the duck and its click target centered even when the Git status
-// bar appears after the first frame.
-func (a *app) projectDuckArea() box {
-	x := a.Width + (a.w-a.Width)/2
-	y, _ := a.startTop()
-	return box{x - projectDuckSize/2, y, projectDuckSize, projectDuckSize}
-}
-
-// The top of the duck, moved up if that makes room for a tip at the end.
-func (a *app) startTop() (y int, tip bool) {
-	bottom := a.h - statusHeight
-	y = (a.barHeight()+bottom)/2 - 52 - projectDuckSize/2
-	high := bottom - tipMargin - tipRows*tipRow - keyRow - a.startActionsTop() - len(startActions)*keyRow
-	if high < a.barHeight()+8 {
-		return y, false
-	}
-	return min(y, high), true
-}
-
-// Where a tip goes, one empty row below the actions.
-func (a *app) startTip() (box, bool) {
-	_, show := a.startTop()
-	w := min(480, a.w-a.Width-24)
-	last := a.startActionBox(len(startActions) - 1)
-	return box{last.x + (last.w-w)/2, last.y + 2*keyRow, w, tipRows * tipRow}, show && w > 0
-}
-
-// The actions below the duck, while no file is open.
-var startActions = [...]struct {
-	region     editorRegion
-	label, key string
-}{
-	{editorOpenFile, "Open file", "Ctrl+P"},
-	{editorSearchProject, "Search project", "Ctrl+Shift+F"},
-	{editorCommands, "Command palette", "Ctrl+Shift+P"},
-}
-
-// A short window has no room for the project name and path above them.
-func (a *app) startHeadings() (name, path bool) {
-	h := a.h - a.barHeight()
-	return a.root != "" && h > 330, a.root != "" && h > 410
-}
-
-// Room for the copy icon beside the path, which stays centered without it.
-const startCopyWidth = 24
-
-// The project path below its name, and its click target. The target covers the
-// icon too, so moving onto the icon keeps it on screen.
-func (a *app) startPath() (string, box) {
-	if _, show := a.startHeadings(); !show {
-		return "", box{}
-	}
-	duck := a.projectDuckArea()
-	path := a.fitName(&a.ui, a.root, min(480, a.w-a.Width-2*startCopyWidth-8))
-	w := a.width(&a.ui, path)
-	return path, box{duck.x + duck.w/2 - w/2, duck.y + duck.h + 41, w + startCopyWidth, 24}
-}
-
-func (a *app) drawStartPath(over bool) {
-	path, b := a.startPath()
-	copied := !a.rootCopied.IsZero()
-	color := a.dim
-	if over {
-		color = a.fg
-	}
-	a.text(b.x, b.y+16, path, color)
-	if !over && !copied {
-		return
-	}
-	icon, color := a.copyIcon(over, copied)
-	right := b.x + b.w
-	a.icon(icon, right-startCopyWidth/2+2, b.y+b.h/2, color)
-	// A narrow window only has room for the check.
-	if copied && right+4+a.width(&a.small, "Copied") <= a.w-8 {
-		a.note(right+4, b.y+16, "Copied", color)
-	}
-}
-
-func (a *app) copyRoot() {
-	if !copyText(a.root) {
-		a.copyFailed("path")
-		return
-	}
-	a.rootCopied = time.Now().Add(time.Second)
-	a.paint = true
-}
-
-func (a *app) tickRootCopy(now time.Time) {
-	if !a.rootCopied.IsZero() && !now.Before(a.rootCopied) {
-		a.rootCopied = time.Time{}
-		a.paint = true
-	}
-}
-
-// How far the actions start below the top of the duck.
-func (a *app) startActionsTop() int {
-	y := projectDuckSize + 10
-	name, path := a.startHeadings()
-	if name {
-		y += 37
-	}
-	if path {
-		y += 32
-	}
-	return y
-}
-
-func (a *app) startActionBox(i int) box {
-	duck := a.projectDuckArea()
-	w := min(300, a.w-a.Width-20)
-	return box{duck.x + (duck.w-w)/2, duck.y + a.startActionsTop() + i*keyRow, w, keyRow}
-}
-
 func (a *app) codeView() {
 	a.refreshSymbolLink()
 	a.blame.hits = a.blame.hits[:0]
@@ -223,28 +108,7 @@ func (a *app) codeView() {
 			}
 			return
 		}
-		duck := a.projectDuckArea()
-		x := duck.x + duck.w/2
-		a.logo(iconProjectDuck, x, duck.y+duck.h/2)
-		y := duck.y + duck.h
-		showName, showPath := a.startHeadings()
-		if showName {
-			name := a.fitName(&a.heading, filepath.Base(a.root), min(380, a.w-a.Width-40))
-			a.label(&a.heading, x-a.width(&a.heading, name)/2, y+34, name, a.fg)
-		}
-		region := outsideEditor
-		if a.focused && a.drag == "" && !a.confirming() {
-			region = a.editorRegion(a.mx, a.my)
-		}
-		if showPath {
-			a.drawStartPath(region == editorRootPath)
-		}
-		for i, v := range startActions {
-			b := a.startActionBox(i)
-			over := region == v.region
-			a.commandRow(b, b.x+10, v.label, a.shortcutLabel(v.key), over, false, over && a.link.start == v.region)
-		}
-		a.drawTip()
+		a.drawStart()
 		return
 	}
 	if d.binary() {
