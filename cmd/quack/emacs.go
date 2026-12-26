@@ -143,6 +143,7 @@ func (a *app) emacsKey(e *event) bool {
 				for i, c := range d.carets {
 					d.carets[i] = point(c.Head)
 				}
+				d.cursorView = cursorIndex{}
 			}
 			return true
 		case "/", "-", "_":

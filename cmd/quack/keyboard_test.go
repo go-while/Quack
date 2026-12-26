@@ -299,6 +299,22 @@ func TestVimFailedSave(t *testing.T) {
 	}
 }
 
+func TestEmacsMarkClearsIndexedSelection(t *testing.T) {
+	a := keyApp(t, emacsMode, strings.Repeat("ab", 32))
+	d := a.doc()
+	d.carets = []cursor{{0, 1}}
+	for i := 1; i < 32; i++ {
+		d.carets = append(d.carets, point(2*i))
+	}
+	if _, detail := d.cursorStatus(); !strings.Contains(detail, "1 selected") {
+		t.Fatal(detail)
+	}
+	press(a, "Space", ctrl)
+	if _, detail := d.cursorStatus(); detail != "32 cursors" {
+		t.Fatal("stale selection after setting the mark", detail)
+	}
+}
+
 func TestEmacsKeys(t *testing.T) {
 	a := keyApp(t, emacsMode, "foo + bar\nred + blue")
 	d := a.doc()
