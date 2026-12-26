@@ -1,7 +1,6 @@
 package main
 
 import (
-	"net/url"
 	"strings"
 	"time"
 
@@ -381,15 +380,6 @@ func (a *app) updateHoverCard() {
 	h.card = c
 }
 
-// Treat data received over the helper pipe as untrusted. Only explicit
-// clicks on web URLs can open another application.
-func (a *app) openHoverLink(link string) {
-	u, err := url.Parse(link)
-	if err == nil && u.Hostname() != "" && u.User == nil && (u.Scheme == "http" || u.Scheme == "https") {
-		a.openExternal(link)
-	}
-}
-
 func (c *hoverCard) copiedText(row int, word bool) {
 	now := time.Now()
 	c.copied = row
@@ -471,6 +461,12 @@ func (a *app) hoverPointer(c *hoverCard) (at int, body bool, button int) {
 
 func (a *app) hoverCardMouse(c *hoverCard, e event) bool {
 	if c != nil && c.rows > 0 && (c.panel.has(e.x, e.y) || a.hoverDrag() || c.copyDown != 0) {
+		if e.kind == evDown && e.button == 3 {
+			a.mx, a.my = e.x, e.y
+			a.hoverPointer(c)
+			a.webLinkMenu(e, c.over)
+			return true
+		}
 		if (e.kind == evUp || e.kind == evDown) && e.button != 1 {
 			return true
 		}
@@ -510,7 +506,7 @@ func (a *app) hoverCardMouse(c *hoverCard, e event) bool {
 				if !c.selection.empty() {
 					a.copyHoverSelection(c, false)
 				} else if c.over != "" && c.pressedLink == c.over {
-					a.openHoverLink(c.over)
+					a.openWebLink(c.over)
 				}
 			} else if button != 0 && c.copyDown == button && copyText(c.copyValue(button)) {
 				c.copiedText(button, false)

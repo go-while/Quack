@@ -8,15 +8,19 @@ Quack never waits for an extension. It reads their manifests after the first fra
 
 Open **Settings → Extensions** or choose **Extensions: Manage** in the palette.
 
-- **Discover** searches names, IDs, authors, descriptions, repositories and categories as you type. Use **Ctrl+F** to return to the search field. **Details** shows the README, screenshots, license, API version and repository. **Install** downloads the exact registered commit. Check the source and permissions before agreeing.
-- **Installed** lists local folders and Git installations. Inspect permissions, allow the extension in a project, update it or remove it.
-- **Updates** shows higher registered versions for the same repository and a compatible extension API. Check the changes and approve each update individually.
+Search once across the [official registry](https://quackeditor.com/extensions/registry.json) and installed extensions. Search matches names, IDs, authors, descriptions, repositories and categories. **Ctrl+F** returns to the search field.
+
+- **Updates** comes first. Quack offers a newer version only when the repository matches and the API is compatible. You approve each update individually.
+- **Installed** includes the other installed extensions and local folders. Inspect permissions, allow an extension in a project or remove it.
+- **Available** shows the remaining listings. **Install** downloads the registered commit. Check the source and permissions before agreeing.
+
+Choose **Details** to see screenshots, the formatted README, license and API version. Right-click a link for **Open in browser** and **Copy URL**. These actions also work on links in extension pages and language server popups, and on web addresses in the editor.
 
 Quack reads its local index when you open Extensions and refreshes it in the background. **Reload** refreshes it again. Search and previously loaded images work offline, even if a refresh fails. An offline index can be out of date. **Clear caches** in Project tools removes cached indexes and images.
 
-**Registries** lists sources and their availability. Add up to eight HTTPS index URLs, including registries reachable on a private network. Use direct URLs without credentials, redirects, escapes, queries or fragments. They are saved in the `Registries` array in `extensions.json` beside `settings.json`. The [official registry](https://quackeditor.com/extensions/registry.json) comes first, followed by custom registries in the order added. For duplicate IDs the first entry wins. An explicit delisting reserves the ID against lower priority sources. Choose **Remove** next to a custom URL to stop using it.
+Quack only contacts the official registry for discovery. Previously saved custom registries are inactive. You can still install directly from Git or load a local folder.
 
-The source tells you which registry listed the extension. Anyone can submit an extension to the official registry. **A listing does not guarantee safety.** Review the publisher, code and permissions. A Git URL or folder that doesn't match a listing is unlisted.
+Anyone can submit an extension to the official registry. **A listing does not guarantee safety.** Review the publisher, code and permissions. A Git URL or folder that doesn't match a listing is unlisted.
 
 ### From the website
 
@@ -227,7 +231,7 @@ An extension is stopped when its code runs for over a second without a break. Al
 
 ### Publish an extension
 
-Push the folder to a Git repository, with `quack.json` at its top, and share its address. Users get the latest commit of the default branch, so keep unfinished work on another branch. There is no registry.
+Push the folder to a Git repository, with `quack.json` at its top, and share its address. Direct Git installs use the latest commit of the default branch, so keep unfinished work on another branch. You can also [publish an extension](#publish-an-extension) in the official registry.
 
 Before you publish a change:
 

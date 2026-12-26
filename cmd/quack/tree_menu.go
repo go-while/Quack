@@ -12,6 +12,7 @@ type treeMenu struct {
 	fileTree     bool
 	fileHistory  bool
 	actions      []menuAction
+	links        []menuAction // additional commands for a web URL in a document
 	gitLabel     string
 	logo         bool
 	tab          *tab // nil on empty tab bar space
@@ -103,7 +104,12 @@ func (a *app) openEditorMenu(x, y int) {
 	m := &treeMenu{x: x, y: y, selected: -1, doc: d, version: d.version, symbolOffset: -1}
 	selection := a.selectionAt(x, y)
 	at := a.at(x, y)
-	if a.lspAvailable() {
+	if !d.binary() && x >= a.codeX() && x < a.codeRight() {
+		if link := documentLink(d.root, at); link != "" {
+			m.links = a.webLinkActions(link)
+		}
+	}
+	if a.lspAvailable() && len(m.links) == 0 {
 		if token, _, hit := a.symbolAt(x, y); hit {
 			m.symbolOffset = token.lo()
 		} else if !selection.empty() {
@@ -153,12 +159,12 @@ func (m *treeMenu) standardCount() int {
 	}
 	if m.doc != nil {
 		if m.doc.readOnly {
-			return 1
+			return len(m.links) + 1
 		}
 		if m.symbolOffset >= 0 {
 			return len(clipboardActions) + len(symbolActions)
 		}
-		return len(clipboardActions)
+		return len(m.links) + len(clipboardActions)
 	}
 	return len(m.treeItems())
 }
@@ -186,7 +192,10 @@ func (m *treeMenu) action(i int) treeAction {
 			}
 			return treeAction{"fileBlame", "Toggle File Blame", iconBranch}
 		}
-		action := editorMenuAction(i)
+		if i < len(m.links) {
+			return treeAction{"webLink", m.links[i].label, m.links[i].icon}
+		}
+		action := editorMenuAction(i - len(m.links))
 		return treeAction{action.method, action.name, action.icon}
 	}
 	return m.treeItems()[i]
@@ -223,7 +232,7 @@ func (a *app) treeMenuLayout() treeMenuLayout {
 	rowH := min(keyRow, (a.h-topBar-gaps-6)/m.count())
 	h := m.count()*rowH + gaps
 	width := 200
-	if m.blame || m.actions != nil || m.tabs != nil || m.doc != nil && m.symbolOffset >= 0 {
+	if m.blame || len(m.links) > 0 || m.actions != nil || m.tabs != nil || m.doc != nil && m.symbolOffset >= 0 {
 		width = 288
 	}
 	// Grow to show every label and shortcut in full. Only the window limits it.
@@ -265,7 +274,7 @@ func (m *treeMenu) divider(i int) bool {
 		return i > 0 && (m.tabs[i].mode == "closeTab" || m.tabs[i].mode == "reopenTab")
 	}
 	if m.doc != nil {
-		return m.blame && i == m.standardCount() || m.symbolOffset >= 0 && (i == len(clipboardActions) || i == m.standardCount()-1)
+		return len(m.links) > 0 && i == len(m.links) || m.blame && i == m.standardCount() || m.symbolOffset >= 0 && (i == len(clipboardActions) || i == m.standardCount()-1)
 	}
 	if m.actions != nil {
 		return i > 0 && m.actions[i].section != m.actions[i-1].section
@@ -279,8 +288,8 @@ func (a *app) menuShortcut(i int) string {
 	var key string
 	if m.tabs != nil {
 		key = m.tabs[i].shortcut
-	} else if m.doc != nil && mode != "git" && i-m.gitOffset() < m.standardCount() {
-		key = editorMenuAction(i - m.gitOffset()).shortcut()
+	} else if m.doc != nil && i >= m.gitOffset()+len(m.links) && i-m.gitOffset() < m.standardCount() {
+		key = editorMenuAction(i - m.gitOffset() - len(m.links)).shortcut()
 	} else if mode == "rename" {
 		key = "F2"
 	}
@@ -364,7 +373,11 @@ func (a *app) chooseTreeAction(i int) {
 			a.runCommand(command{id: id})
 			return
 		}
-		action := editorMenuAction(i - m.gitOffset())
+		if j := i - m.gitOffset(); j < len(m.links) {
+			m.links[j].run()
+			return
+		}
+		action := editorMenuAction(i - m.gitOffset() - len(m.links))
 		if action.id == existingKey {
 			a.runCommand(action.command)
 		} else {

@@ -45,7 +45,7 @@ const extensionCommands commandID = 1 << 20
 const extensionsFile = "extensions.json"
 
 type extensionConfig struct {
-	Registries []string                   `json:",omitempty"`
+	Registries []string                   `json:",omitempty"` // preserve previous settings, inactive
 	Folders    []string                   // outside the extensions folder
 	Installed  map[string]extensionSource `json:",omitempty"` // from Git, by ID
 }
@@ -75,12 +75,11 @@ type extensionCommand struct {
 }
 
 type extensionScan struct {
-	registries []string
-	installed  []*installedExtension
-	commands   []extensionCommand
-	problems   []string
-	servers    map[string]*extensionServer // by extension or name of the file
-	wraps      map[extensionWrap][]string
+	installed []*installedExtension
+	commands  []extensionCommand
+	problems  []string
+	servers   map[string]*extensionServer // by extension or name of the file
+	wraps     map[extensionWrap][]string
 }
 
 type extensionStatus struct {
@@ -925,7 +924,6 @@ func scanExtensions() (s extensionScan) {
 	if err := readConfig(extensionsFile, &config); err != nil {
 		s.problems = append(s.problems, "Could not read "+extensionsFile+" · "+err.Error())
 	}
-	s.registries = config.Registries
 	own := len(dirs)
 	dirs = append(dirs, config.Folders...)
 	seen := make(map[string]bool)
