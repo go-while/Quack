@@ -250,7 +250,10 @@ func (p *commandPalette) fieldHidden() bool {
 }
 
 func (a *app) finishCommands(run bool) {
-	p := a.picker
+	p, after := a.picker, "code"
+	if a.settings != nil {
+		after = p.focus // Settings stays open below
+	}
 	a.stopScroll()
 	a.arrow = arrowMotion{}
 	a.picker = nil
@@ -267,7 +270,7 @@ func (a *app) finishCommands(run bool) {
 		p.cancel()
 	}
 	if run && p.submit != nil {
-		a.focus = "code"
+		a.focus = after
 		p.submit(p.field.text)
 		return
 	}
@@ -275,7 +278,7 @@ func (a *app) finishCommands(run bool) {
 		c := p.matches[p.selected]
 		// Leaving the project remembers what had the focus.
 		if c.id != newFile && c.id != newFolder && c.id != switchProject && (c.id != existingKey || c.key != "Q") {
-			a.focus = "code"
+			a.focus = after
 		}
 		if p.choose != nil {
 			i, _ := strconv.Atoi(c.key)

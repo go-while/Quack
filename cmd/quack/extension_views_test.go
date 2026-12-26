@@ -1,10 +1,13 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -476,8 +479,8 @@ func TestExtensionSettings(t *testing.T) {
 	for _, kind := range []int{evDown, evUp} {
 		a.settingsMouse(event{kind: kind, button: 1, x: b.x + 5, y: b.y + 5, clicks: 1})
 	}
-	if a.Extensions["test.ext"] != "" || a.picker == nil {
-		t.Fatal("allowed without the list of permissions")
+	if a.Extensions["test.ext"] != "" || a.picker == nil || a.settings == nil {
+		t.Fatal("allowed without the list of permissions, or left Settings")
 	}
 	pickMenu(t, a, "Allow ")
 	if a.Extensions["test.ext"] == "" || a.settings == nil || a.settings.group != extensionsSettings {
@@ -552,5 +555,56 @@ func TestWorldExtensionView(t *testing.T) {
 	n.pollExtensions(time.Now())
 	if n.extensions.view != nil || n.focus == extensionFocus {
 		t.Fatal("still there")
+	}
+}
+
+func TestExtensionFolderPicker(t *testing.T) {
+	a := manifestApp(t, viewExtension)
+	real := pickExtensionFolder
+	defer func() { pickExtensionFolder = real }()
+	dir := filepath.Join(t.TempDir(), "other")
+	must(t, os.MkdirAll(dir, 0o755))
+	must(t, os.WriteFile(filepath.Join(dir, "quack.json"), []byte(strings.ReplaceAll(viewExtension, "test.ext", "test.other")), 0o600))
+	a.manageExtensions()
+	calls := 0
+	choose := func(name string, err error) {
+		t.Helper()
+		calls = 0
+		pickExtensionFolder = func(*app, context.Context) (string, error) { calls++; return name, err }
+		a.changeExtensionSetting(loadFolderSetting)
+		a.changeExtensionSetting(loadFolderSetting) // a second click opens no other one
+		waitExtensions(t, a, "the picker", func() bool { return a.extensions.chosen == nil && a.extensions.scanning == nil })
+		if calls != 1 || a.settings == nil {
+			t.Fatal(calls, "left Settings")
+		}
+	}
+	choose("", nil) // cancelled
+	if len(a.extensions.installed) != 1 || a.picker != nil {
+		t.Fatal("a cancelled picker did something")
+	}
+	choose(dir, nil)
+	if a.extensions.byID("test.other") == nil || a.picker != nil {
+		t.Fatal("not loaded", a.notice)
+	}
+
+	// Without a picker, type the path on top of Settings.
+	choose("", errors.New("no portal"))
+	if a.picker == nil {
+		t.Fatal("no way to enter it")
+	}
+	a.typed("/x")
+	if a.picker.field.text != "/x" {
+		t.Fatal(a.picker.field.text)
+	}
+	press(a, "Escape", 0)
+	if a.picker != nil || a.settings == nil {
+		t.Fatal("Escape must only close the prompt")
+	}
+
+	// Closing the window closes an open picker.
+	pickExtensionFolder = func(_ *app, ctx context.Context) (string, error) { <-ctx.Done(); return "", ctx.Err() }
+	if runtime.GOOS != "darwin" && runtime.GOOS != "windows" {
+		a.chooseExtensionFolder()
+		a.stopChoosing()
 	}
 }

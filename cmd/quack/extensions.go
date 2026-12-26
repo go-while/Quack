@@ -88,26 +88,28 @@ type extensionStore struct {
 	scanned  bool
 	scanning chan extensionScan
 	extensionScan
-	done      string // to say when the scan ends without problems
-	fetched   chan func(*app)
-	stopFetch context.CancelCauseFunc
-	pending   *extensionPackage
-	client    *extensionClient
-	crashes   map[string]int
-	serial    uint64 // of documents, for revisions
-	next      uint64 // call to the host
-	runs      map[uint64]*extensionRun
-	loads     map[uint64]viewLoad
-	view      *extensionView
-	page      *extensionPage
-	status    []extensionStatus
-	input     time.Time // the last key or movement
-	watched   *document
-	version   uint64
-	changed   time.Time // when to tell extensions about it
-	notice    string    // waits for its turn
-	icon      symbol
-	noticeAt  time.Time // earliest time for the next one
+	done       string // to say when the scan ends without problems
+	fetched    chan func(*app)
+	stopFetch  context.CancelCauseFunc
+	chosen     chan func(*app) // while the folder picker is open
+	stopChoice context.CancelFunc
+	pending    *extensionPackage
+	client     *extensionClient
+	crashes    map[string]int
+	serial     uint64 // of documents, for revisions
+	next       uint64 // call to the host
+	runs       map[uint64]*extensionRun
+	loads      map[uint64]viewLoad
+	view       *extensionView
+	page       *extensionPage
+	status     []extensionStatus
+	input      time.Time // the last key or movement
+	watched    *document
+	version    uint64
+	changed    time.Time // when to tell extensions about it
+	notice     string    // waits for its turn
+	icon       symbol
+	noticeAt   time.Time // earliest time for the next one
 }
 
 type extensionRun struct {
@@ -950,9 +952,9 @@ func (a *app) runExtensionCommand(c command) bool {
 	case manageExtensions:
 		a.manageExtensions()
 	case loadExtension:
-		a.askText("Folder of the extension", "", a.addExtensionFolder)
+		a.chooseExtensionFolder()
 	case installExtension:
-		a.askText("Address of the Git repository", "", a.installExtension)
+		a.askExtensionAddress()
 	case finishInstall:
 		a.askInstall()
 	case reloadExtensions:
@@ -987,6 +989,63 @@ func (a *app) reloadExtensions() {
 	a.extensions.crashes = nil
 	a.scanExtensions()
 	a.message("Extensions reloaded")
+}
+
+func (a *app) askExtensionAddress() {
+	a.askText("Address of the Git repository", "", a.installExtension)
+}
+
+// Tests replace it, as they have no desktop.
+var pickExtensionFolder = func(a *app, ctx context.Context) (string, error) {
+	if a.win == nil {
+		return "", errors.New("There is no window")
+	}
+	return a.win.pickFolder(ctx)
+}
+
+func (a *app) chooseExtensionFolder() {
+	x := &a.extensions
+	if x.chosen != nil {
+		return // the picker is already open
+	}
+	ctx, stop := context.WithCancel(context.Background())
+	chosen := make(chan func(*app), 1)
+	x.chosen, x.stopChoice = chosen, stop
+	pick := func() {
+		dir, err := pickExtensionFolder(a, ctx)
+		chosen <- func(a *app) { a.extensionFolderChosen(dir, err) }
+		postWake()
+	}
+	// AppKit and the Windows shell run modal dialogs on the window thread.
+	if runtime.GOOS == "darwin" || runtime.GOOS == "windows" {
+		pick()
+	} else {
+		go pick()
+	}
+}
+
+func (a *app) extensionFolderChosen(dir string, err error) {
+	switch {
+	case err == nil && dir != "":
+		a.addExtensionFolder(dir)
+	case err != nil && a.picker == nil && a.dialog == "":
+		// A minimal desktop can have no picker, so let the user type it.
+		a.notify(iconWarning, "Could not open the folder picker · Enter the path instead")
+		a.askText("Folder of the extension", "", a.addExtensionFolder)
+	case err != nil:
+		a.notify(iconWarning, extensionText(err.Error(), 200))
+	}
+}
+
+// Close a picker that is still open when the window goes away.
+func (a *app) stopChoosing() {
+	if x := &a.extensions; x.chosen != nil {
+		x.stopChoice()
+		select {
+		case <-x.chosen:
+		case <-time.After(200 * time.Millisecond):
+		}
+	}
 }
 
 func (a *app) addExtensionFolder(dir string) {
@@ -1194,6 +1253,15 @@ func (a *app) pollExtensions(now time.Time) {
 				a.message(x.done)
 			}
 			x.done = ""
+		default:
+		}
+	}
+	if x.chosen != nil {
+		select {
+		case f := <-x.chosen:
+			x.stopChoice()
+			x.chosen, x.stopChoice = nil, nil
+			f(a)
 		default:
 		}
 	}

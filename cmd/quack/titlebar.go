@@ -114,7 +114,7 @@ func (a *app) clearBox() box {
 // While a popup owns clicks, the controls behind it should not highlight.
 func (a *app) popupOpen() bool {
 	if a.settings != nil {
-		return a.settings.open || a.treeMenu != nil
+		return a.settings.open || a.treeMenu != nil || a.picker != nil
 	}
 	return a.treeMenu != nil || a.picker != nil || a.status.menu != 0 || a.naming != nil || a.gotoOpen()
 }

@@ -16,7 +16,7 @@ func (a *app) control(id setting, b box) bool {
 		}
 		return true
 	}
-	return !s.open && a.my >= a.barHeight() && b.has(a.mx, a.my) && (id < firstShortcut || a.my >= s.keys.listTop)
+	return !s.open && a.picker == nil && a.my >= a.barHeight() && b.has(a.mx, a.my) && (id < firstShortcut || a.my >= s.keys.listTop)
 }
 
 const (

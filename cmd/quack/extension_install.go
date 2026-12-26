@@ -420,9 +420,8 @@ func (a *app) packageFetched(p *extensionPackage, err error, origin extensionOri
 		}
 	}
 	// Only take the focus if the user is still waiting for it.
-	if s := a.settings; s != nil && s.group == extensionsSettings && a.picker == nil && a.dialog == "" {
-		a.toggleSettings()
-	} else if origin != a.extensionOrigin() || !a.undisturbed() {
+	waiting := a.settings != nil && a.settings.group == extensionsSettings && a.picker == nil && a.dialog == ""
+	if !waiting && (origin != a.extensionOrigin() || !a.undisturbed()) {
 		a.message(p.Name + " is ready · Choose Extensions: Finish Installing")
 		return
 	}

@@ -109,12 +109,10 @@ func (a *app) extensionSettings(c settingsColumn) {
 func (a *app) changeExtensionSetting(id setting) {
 	switch id {
 	case loadFolderSetting:
-		a.toggleSettings()
-		a.runCommand(command{id: loadExtension})
+		a.chooseExtensionFolder()
 		return
 	case installSetting:
-		a.toggleSettings()
-		a.runCommand(command{id: installExtension})
+		a.askExtensionAddress()
 		return
 	case reloadSetting:
 		a.reloadExtensions()
@@ -134,7 +132,6 @@ func (a *app) changeExtensionSetting(id setting) {
 			a.removeExtensionFolder(x.dir)
 			return
 		}
-		a.toggleSettings()
 		a.askUninstall(x)
 		return
 	}
@@ -142,8 +139,7 @@ func (a *app) changeExtensionSetting(id setting) {
 		a.disallowExtension(x)
 	} else {
 		// The row cuts a long list, so show all of it first.
-		a.toggleSettings()
-		a.askExtension(x, a.manageExtensions)
+		a.askExtension(x, func() {})
 	}
 }
 

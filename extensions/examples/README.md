@@ -1,6 +1,6 @@
 # Example extensions
 
-Each folder is a complete extension with tests. To try one, choose **Extensions: Load Folder** in the command palette and enter its path.
+Each folder is a complete extension with tests. To try one, choose **Extensions: Load Folder** in the command palette and pick its folder.
 
 | Example | Shows |
 |---|---|

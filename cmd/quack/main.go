@@ -188,6 +188,7 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 	defer a.goTypes.stop()
 	defer a.stopLSP()
 	defer a.stopExtensions()
+	defer a.stopChoosing()
 	defer a.cancelScan()
 	a.git.requested = true
 	if s.remote == nil {

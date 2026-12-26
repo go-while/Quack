@@ -489,7 +489,14 @@ func (a *app) regularKey(e event) {
 	a.suppressText = a.confirming() || a.dialog == "conflict"
 	k := e.key
 	if e.ctrl && k == "," && !a.confirming() {
+		if a.settings != nil && a.picker != nil {
+			a.finishCommands(false)
+		}
 		a.toggleSettings()
+		return
+	}
+	if a.settings != nil && a.picker != nil {
+		a.paletteKey(e)
 		return
 	}
 	if a.settings != nil {
