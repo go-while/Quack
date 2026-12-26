@@ -29,7 +29,7 @@ func generateSite(idx *registry.Index, root string) error {
 	tmpl, err := template.New("directory.html").Funcs(template.FuncMap{
 		"install": func(e registry.Entry) template.URL { return template.URL(e.InstallURL()) },
 		"image": func(hash string) string {
-			return strings.TrimSuffix(registry.Official, "registry.json") + "images/" + hash + ".png"
+			return "/extensions/images/" + hash + ".png"
 		},
 	}).ParseFS(site, "site/directory.html")
 	if err != nil {

@@ -33,10 +33,11 @@ jobs:
       - name: Generate the directory and remove delisted pages
         env:
           GH_TOKEN: ${{ github.token }}
+          REGISTRY_SOURCE: https://quackeditor.github.io/extensions
         run: |
           status=$(curl --silent --show-error --retry 2 --max-time 60 --max-filesize 8388608 \
             --output "$RUNNER_TEMP/registry.json" --write-out '%{http_code}' \
-            https://quackeditor.github.io/extensions/registry.json)
+            "$REGISTRY_SOURCE/registry.json")
           if [ "$status" = 404 ] && [ ! -e site/extensions ]; then
             echo "Waiting for the first registry deployment"
             exit 0
@@ -45,7 +46,8 @@ jobs:
             echo "Registry returned HTTP $status"
             exit 1
           fi
-          go run ./cmd/quack-registry site site < "$RUNNER_TEMP/registry.json"
+          # Publish the index, directory and verified images together on quackeditor.com.
+          go run ./cmd/quack-registry site site "$REGISTRY_SOURCE/images" < "$RUNNER_TEMP/registry.json"
           cd site
           git add -- extensions index.html robots.txt
           if git diff --cached --quiet; then exit; fi

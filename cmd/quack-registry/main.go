@@ -12,6 +12,7 @@ import (
 	"image/png"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"unicode"
 
@@ -72,10 +73,19 @@ func run(args []string) error {
 		if args[0] == "validate" {
 			return nil
 		}
-		if len(args) != 2 {
-			return errors.New("provide a gh-pages checkout")
+		if len(args) != 2 && len(args) != 3 {
+			return errors.New("provide a gh-pages checkout and optional image source URL")
 		}
-		return generateSite(idx, args[1])
+		if err := generateSite(idx, args[1]); err != nil {
+			return err
+		}
+		dir := filepath.Join(args[1], "extensions")
+		if len(args) == 3 {
+			if err := mirrorImages(idx, args[2], filepath.Join(dir, "images")); err != nil {
+				return err
+			}
+		}
+		return os.WriteFile(filepath.Join(dir, "registry.json"), b, 0644)
 	}
 	return errors.New("unknown command")
 }

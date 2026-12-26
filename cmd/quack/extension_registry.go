@@ -172,7 +172,13 @@ func downloadRegistryData(ctx context.Context, address string, limit int64) ([]b
 }
 
 func readRegistry(ctx context.Context, address string, results chan<- registryResult) {
-	if idx, err := registry.Parse(cachedData(address, registry.MaxBytes)); err == nil {
+	cached := cachedData(address, registry.MaxBytes)
+	if address == registry.Official && cached == nil {
+		// Keep offline discovery working across the move to quackeditor.com.
+		// Refresh only from the new URL. Image caches already use content hashes.
+		cached = cachedData("https://quackeditor.github.io/extensions/registry.json", registry.MaxBytes)
+	}
+	if idx, err := registry.Parse(cached); err == nil {
 		results <- registryResult{url: address, index: idx, cached: true}
 		postWake()
 	}

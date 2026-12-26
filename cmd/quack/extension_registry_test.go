@@ -92,6 +92,34 @@ func TestRegistryCache(t *testing.T) {
 	}
 }
 
+func TestRegistryOfficialCacheMigration(t *testing.T) {
+	isolatedAvatarCache(t)
+	const previous = "https://quackeditor.github.io/extensions/registry.json"
+	const current = "https://quackeditor.com/extensions/registry.json"
+	if got := registryURLs(nil); !slices.Equal(got, []string{current}) {
+		t.Fatal(got)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel() // offline, no network refresh
+	for i, url := range []string{previous, current} {
+		e := pondListing()
+		e.Version = fmt.Sprintf("1.0.%d", i)
+		b, err := json.Marshal(registry.Index{Format: 1, Extensions: []registry.Entry{e}})
+		must(t, err)
+		cacheData(context.Background(), url, b)
+		results := make(chan registryResult, 2)
+		readRegistry(ctx, current, results)
+		select {
+		case got := <-results:
+			if !got.cached || got.url != current || got.index.Extensions[0].Version != e.Version {
+				t.Fatal("wrong cached listing", got)
+			}
+		default:
+			t.Fatal("missing offline listing")
+		}
+	}
+}
+
 func TestRegistryPriorityAndSettings(t *testing.T) {
 	a := extensionApp(t)
 	const other = "https://private.example.org/extensions/registry.json"

@@ -18,7 +18,7 @@ import (
 )
 
 const (
-	Official      = "https://quackeditor.github.io/extensions/registry.json"
+	Official      = "https://quackeditor.com/extensions/registry.json"
 	MaxBytes      = 8 << 20
 	MaxImage      = 2 << 20
 	MaxScreenshot = 1200
