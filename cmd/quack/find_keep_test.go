@@ -166,3 +166,32 @@ func TestKeepFindSetting(t *testing.T) {
 		t.Fatal("setting not saved")
 	}
 }
+
+func TestKeepFindSelection(t *testing.T) {
+	// Blurring Replace All in Selection closes it instead of leaving selection mode stuck.
+	a := keyApp(t, regularMode, "a a a a")
+	a.h, a.prefs.KeepFind = 600, true
+	a.doc().set(cursor{5, 2})
+	press(a, "R", ctrl|alt)
+	a.typed("a")
+	clickAt(a, a.codeX()+5, a.barHeight()+100)
+	a.syncFind()
+	if a.findOpen() || a.finder.selection || a.kept != nil {
+		t.Fatal("blurred selection replace stayed open", a.dialog, a.finder.selection, a.kept)
+	}
+
+	// Completing Replace All in Selection closes it instead of reopening whole-file Replace.
+	a.doc().set(cursor{5, 2})
+	press(a, "R", ctrl|alt)
+	a.typed("a")
+	press(a, "Tab", 0)
+	a.typed("b")
+	clickPart(a, replaceEvery)
+	a.syncFind()
+	if contents(a.doc().root) != "a b b a" {
+		t.Fatal("replacement failed", contents(a.doc().root))
+	}
+	if a.findOpen() || a.finder.selection || a.kept != nil {
+		t.Fatal("completed selection replace stayed open", a.dialog, a.finder.selection, a.kept)
+	}
+}

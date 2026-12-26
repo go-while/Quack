@@ -42,6 +42,9 @@ func (a *app) syncFind() {
 		return
 	}
 	if a.findFocused() {
+		if a.finder.selection {
+			return
+		}
 		a.keepFind()
 		if a.focus != "dialog" && a.focus != "replacement" && a.focus != "search" {
 			a.dialog = ""
@@ -73,7 +76,7 @@ func (a *app) blurFind() {
 	if !a.findFocused() {
 		return
 	}
-	if !a.prefs.KeepFind {
+	if !a.prefs.KeepFind || a.finder.selection {
 		a.dialogAction(dismissPanel)
 		return
 	}
