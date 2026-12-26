@@ -608,6 +608,7 @@ func (a *app) runCommand(c command) {
 			return
 		}
 		a.prompt("replace")
+		a.kept = nil
 		a.finder.selection = true
 		a.field.set("")
 		a.uncoverMatch()
