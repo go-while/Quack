@@ -110,6 +110,8 @@ def mac_app(root, version):
     plist = dict(CFBundleExecutable="quack", CFBundleName="Quack", CFBundlePackageType="APPL",
                  CFBundleIdentifier="com.quackeditor.quack", CFBundleVersion="1",
                  CFBundleIconFile="quack", CFBundleIconName="quack",
+                 CFBundleURLTypes=[dict(CFBundleURLName="com.quackeditor.extensions",
+                                        CFBundleURLSchemes=["quack"])],
                  NSHighResolutionCapable=True)
     if version:
         plist.update(CFBundleVersion=version, CFBundleShortVersionString=version)

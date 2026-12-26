@@ -445,6 +445,7 @@ func TestExtensionSettings(t *testing.T) {
 	a := manifestApp(t, viewExtension)
 	prepareStatusPainter(a)
 	a.files, a.strong, a.heading = a.small, a.small, a.small
+	a.tabMask = box{w: 112, h: 3 * (a.barHeight() - tabTop)}
 	dir := filepath.Join(t.TempDir(), "other")
 	must(t, os.MkdirAll(dir, 0o755))
 	must(t, os.WriteFile(filepath.Join(dir, "quack.json"), []byte(strings.ReplaceAll(viewExtension, "test.ext", "test.other")), 0o600))

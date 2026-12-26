@@ -1,10 +1,30 @@
-# Extensions
+# Quack Extensions
 
 Extensions add commands, sidebar views and pages to Quack. They can also add [language servers](#language-servers). They are written in TypeScript and need no Node.js to build or run. **This is an early version**, and the API can still change.
 
 Quack never waits for an extension. It reads their manifests after the first frame and starts one when you run its command or open its view. Opening, editing and saving files don't involve extensions.
 
 ## Use an extension
+
+Open **Settings → Extensions** or choose **Extensions: Manage** in the palette.
+
+- **Discover** searches names, IDs, authors, descriptions, repositories and categories as you type. Use **Ctrl+F** to return to the search field. **Details** shows the README, screenshots, license, API version and repository. **Install** downloads the exact registered commit. Check the source and permissions before agreeing.
+- **Installed** lists local folders and Git installations. Inspect permissions, allow the extension in a project, update it or remove it.
+- **Updates** shows higher registered versions for the same repository and a compatible extension API. Check the changes and approve each update individually.
+
+Quack reads its local index when you open Extensions and refreshes it in the background. **Reload** refreshes it again. Search and previously loaded images work offline, even if a refresh fails. An offline index can be out of date. **Clear caches** in Project tools removes cached indexes and images.
+
+**Registries** lists sources and their availability. Add up to eight HTTPS index URLs, including registries reachable on a private network. Use direct URLs without credentials, redirects, escapes, queries or fragments. They are saved in the `Registries` array in `extensions.json` beside `settings.json`. The [official registry](https://github.com/QuackEditor/extensions) comes first, followed by custom registries in the order added. For duplicate IDs the first entry wins. An explicit delisting reserves the ID against lower priority sources. Choose **Remove** next to a custom URL to stop using it.
+
+The source tells you which registry listed the extension. Anyone can submit an extension to the official registry. **A listing does not guarantee safety.** Review the publisher, code and permissions. A Git URL or folder that doesn't match a listing is unlisted.
+
+### From the website
+
+[Browse the directory](https://quackeditor.com/extensions/) on any device. On desktop, **Install in Quack** opens a link such as `quack://extensions/install?url=https%3A%2F%2Fgithub.com%2FQuackEditor%2Fquack-ext-issues.git`. The directory includes the ID, version and full commit. Quack asks before downloading, then checks the manifest and asks before installing. If no local project is open, choose one first. Phones and tablets show a preview with no installation controls.
+
+The packaged Linux and BSD desktop entry registers the scheme. For a local binary, use `quack -install-desktop`. The macOS application bundle declares it. On Windows run `quack.exe -install-protocol` once for the current user. If your desktop doesn't handle links, copy the Git URL and use the command below.
+
+### From Git or a folder
 
 Open the command palette and choose **Extensions: Install from Git**, then enter the address of a repository, such as `https://example.com/name/extension.git` or `git@example.com:name/extension.git`. Quack downloads and builds the extension, then shows where it comes from and what it can do. Nothing is installed until you agree. The commands appear in the palette under the extension's name. You can give them shortcuts in Settings. An extension can suggest some, which only work while nothing else uses the key.
 
@@ -16,8 +36,8 @@ After changing an extension's files, choose **Extensions: Reload**. To stop a co
 
 ### Install, update and uninstall
 
-- **Install** copies the latest commit of the repository's default branch. The copy stays at that commit, and Quack never updates an extension by itself.
-- **Update** in **Settings > Extensions** looks for a newer commit and shows the new version and any new permissions. If you go on working during the download, Quack doesn't interrupt you. Choose **Extensions: Finish Installing** when you are ready.
+- **Install from Git** copies the latest commit of the repository's default branch. A registry install uses its recorded commit instead. The copy stays at that commit, and Quack never updates an extension by itself.
+- **Update** in **Settings > Extensions** checks the registered release, or the default branch for an unlisted extension, and shows the new version and any new permissions. If you go on working during the download, Quack doesn't interrupt you. Choose **Extensions: Finish Installing** when you are ready.
 - **Uninstall** removes the files, the extension's stored data and its logins.
 
 To stop a download, choose **Extensions: Cancel Running Commands**.
@@ -61,6 +81,12 @@ A login from Git may lack the rights that a service wants for its API. `git push
 [This extension](https://github.com/QuackEditor/quack-ext-issues) has its own repository. Install it from `https://github.com/QuackEditor/quack-ext-issues.git`. It lists issues and pull requests from GitHub and GitLab, shows checks, checks out pull requests and creates them.
 
 **Only allow extensions you trust.** They run in a separate process and can only use what Quack offers them, but that is not a sandbox of the operating system.
+
+## Publish an extension
+
+Keep your public GitHub repository and put `quack.json` at its root. Set a stable `publisher.name` ID, a short description and a three-part version. Optionally add `author`, `license`, `categories`, `icon` and `screenshots`. Images are repository-relative paths to PNG or JPEG files. Run `quack-ext types .` to refresh the manifest schema.
+
+[Submit the URL](https://github.com/QuackEditor/extensions/issues/new?template=submit.yml) or [open a registry pull request](https://github.com/QuackEditor/extensions). Maintainers review submissions before listing them. Tag subsequent releases with the manifest version, for example `v1.2.0`. The daily registry build discovers new tags.
 
 ## Write an extension
 

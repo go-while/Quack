@@ -4,7 +4,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 )
 
 // An action of a context menu or a Git menu in the palette.
@@ -405,19 +404,23 @@ func (a *app) wrapMenu() {
 
 // Break at spaces, and inside a word that is wider than a line.
 func (a *app) wrapLabel(font *face, text string, width int) (lines []string) {
-	for a.width(font, text) > width {
-		end, space := 0, 0
-		for i, r := range text {
-			next := i + utf8.RuneLen(r)
-			if end > 0 && a.width(font, text[:next]) > width {
+	// Long README paragraphs must not remeasure the entire remainder for
+	// each line. Keep the same fractional advances as the painted label.
+	for len(text) > 0 {
+		end, space, advance := 0, 0, 0
+		for end < len(text) {
+			n, w := a.labelUnit(font, text[end:])
+			if text[end] == ' ' {
+				space = end
+			}
+			if end > 0 && (advance+w+32)/64 > width {
 				break
 			}
-			if end = next; r == ' ' {
-				space = i
-			}
+			end += n
+			advance += w
 		}
-		if end < len(text) && text[end] == ' ' {
-			space = end
+		if end == len(text) {
+			break
 		}
 		if space > 0 {
 			end = space

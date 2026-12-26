@@ -402,10 +402,16 @@ func (p *painter) tabFace(b box, page ink, selected, hover bool) ink {
 
 func (p *painter) tabShape(b box, base, tint ink, selected bool) {
 	if p.tabMask.w == 0 {
-		p.tabMask = p.cacheMask(tabMasks(p.scale, b.y+b.h))
+		p.tabMask = p.cacheMask(tabMasks(p.scale, tabTop+b.h))
 	}
 	m := p.tabMask
 	d := p.drawRect(b)
+	// A tab inside a scrolling page can start at any fractional pixel.
+	// Keep the mask rows aligned and anchor the bottom to the divider.
+	if b.y != tabTop {
+		d.y += d.h - m.h/3
+		d.h = m.h / 3
+	}
 	cap := min(p.px(20), d.w/2)
 	right := min(p.px(20), d.w-cap)
 	layer := func(row, h int, c ink) {

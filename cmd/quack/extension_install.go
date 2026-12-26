@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/QuackEditor/Quack/internal/extbridge"
+	"github.com/QuackEditor/Quack/internal/registry"
 )
 
 // Extensions from Git are a copy of one commit. They only change when the user
@@ -106,6 +107,14 @@ func packageGit(ctx context.Context, dir string, args ...string) ([]byte, error)
 
 // Runs in a worker. The caller removes the stage once it has no use for it.
 func fetchPackage(ctx context.Context, address string) (p *extensionPackage, err error) {
+	return fetchVersion(ctx, registry.Entry{Repository: address})
+}
+
+func fetchVersion(ctx context.Context, want registry.Entry) (p *extensionPackage, err error) {
+	address := want.Repository
+	if want.Commit != "" && !registry.ValidCommit(want.Commit) {
+		return nil, errors.New("Invalid extension commit")
+	}
 	if err := checkPackageURL(address); err != nil {
 		return nil, err
 	}
@@ -142,14 +151,27 @@ func fetchPackage(ctx context.Context, address string) (p *extensionPackage, err
 			}
 		}
 	}()
-	if _, err := packageGit(ctx, repo, "clone", "--quiet", "--bare", "--depth=1", "--single-branch", "--no-tags", "--template=", "--", address, repo); err != nil {
+	ref := "HEAD"
+	if want.Commit != "" {
+		// Fetch only the registered object, including when the branch has advanced.
+		if _, err := packageGit(ctx, repo, "init", "--quiet", "--bare", "--template=", repo); err != nil {
+			return nil, err
+		}
+		if _, err := packageGit(ctx, repo, "--git-dir="+repo, "fetch", "--quiet", "--no-tags", "--depth=1", "--", address, want.Commit); err != nil {
+			return nil, err
+		}
+		ref = "FETCH_HEAD"
+	} else if _, err := packageGit(ctx, repo, "clone", "--quiet", "--bare", "--depth=1", "--single-branch", "--no-tags", "--template=", "--", address, repo); err != nil {
 		return nil, err
 	}
-	head, err := packageGit(ctx, repo, "--git-dir="+repo, "rev-parse", "--verify", "HEAD^{commit}")
+	head, err := packageGit(ctx, repo, "--git-dir="+repo, "rev-parse", "--verify", ref+"^{commit}")
 	if err != nil {
 		return nil, errors.New("The repository has no commits")
 	}
 	p = &extensionPackage{extensionSource: extensionSource{address, strings.TrimSpace(string(head))}, stage: stage}
+	if want.Commit != "" && want.Commit != p.Commit {
+		return nil, errors.New("The download did not match the requested commit")
+	}
 	if err := writePackage(ctx, repo, p.Commit, p.files()); err != nil {
 		return nil, err
 	}
@@ -160,6 +182,9 @@ func fetchPackage(ctx context.Context, address string) (p *extensionPackage, err
 	}
 	if err != nil {
 		return nil, fmt.Errorf("%s · %w", extbridge.ManifestName, err)
+	}
+	if want.ID != "" && p.ID != want.ID || want.Version != "" && p.Version != want.Version {
+		return nil, errors.New("The extension ID or version did not match the request")
 	}
 	return p, buildPackage(ctx, p)
 }
@@ -314,6 +339,9 @@ func (p *extensionPackage) install() error {
 	dir, old := filepath.Join(base, p.ID), filepath.Join(p.stage, "old")
 	moved, placed := false, false
 	err = saveExtensionConfig(func(config *extensionConfig) error {
+		if from, ok := config.Installed[p.ID]; ok && from.URL != p.URL {
+			return errors.New(p.ID + " is registered to another source · Uninstall it first")
+		}
 		if _, err := os.Lstat(dir); err == nil {
 			if config.Installed[p.ID].URL != p.URL {
 				return errors.New(p.ID + " is already installed from somewhere else · Uninstall it first")
@@ -378,8 +406,12 @@ func uninstallPackage(id string) error {
 }
 
 func (a *app) installExtension(address string) {
+	a.installVersion(registry.Entry{Repository: strings.TrimSpace(address)})
+}
+
+func (a *app) installVersion(want registry.Entry) {
 	x := &a.extensions
-	address = strings.TrimSpace(address)
+	address := want.Repository
 	if err := checkPackageURL(address); err != nil {
 		a.notify(iconWarning, err.Error())
 		return
@@ -396,7 +428,7 @@ func (a *app) installExtension(address string) {
 	origin := a.extensionOrigin()
 	a.message("Downloading the extension…")
 	go func() {
-		p, err := fetchPackage(ctx, address)
+		p, err := fetchVersion(ctx, want)
 		fetched <- func(a *app) { a.packageFetched(p, err, origin) }
 		postWake()
 	}()
@@ -454,6 +486,11 @@ func (a *app) askInstall() {
 		list = append(list, section(heading, choice(iconRight, text, a.discardPackage))...)
 	}
 	info("From", p.URL)
+	var listed listing
+	if item := a.extensions.catalog.byID[p.ID]; item.Commit == p.Commit && item.Version == p.Version && item.WebURL() == strings.TrimSuffix(p.URL, ".git") {
+		listed = item
+	}
+	info("From", listed.provenance()+" · "+p.ID)
 	info("From", "Version "+p.Version+" · commit "+p.short())
 	if old != nil {
 		info("From", "Now version "+old.Version+" · commit "+old.source.short())
@@ -463,6 +500,10 @@ func (a *app) askInstall() {
 				info("New: it can", s)
 			}
 		}
+	}
+	info("Review the source", "Extensions run third-party code. A listing does not guarantee safety.")
+	if a.extensions.catalog.delisted[p.ID] {
+		info("Warning", "This extension was delisted. Cancel unless you trust this source.")
 	}
 	for _, s := range p.Describe() {
 		info("It can", s)

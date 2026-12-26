@@ -58,12 +58,12 @@ func TestDesktopIcons(t *testing.T) {
 	must(t, err)
 	exe, err := os.Executable()
 	must(t, err)
-	if !strings.Contains(desktopEntry, "\nExec=quack %f\n") || strings.Contains(desktopEntry, launcherMarker) {
+	if !strings.Contains(desktopEntry, "\nExec=quack %u\n") || strings.Contains(desktopEntry, launcherMarker) {
 		t.Fatal("packaged launcher must use quack on PATH")
 	}
 	for _, s := range []string{
-		"Name=Quack", "Exec=" + desktopExec(exe) + " %f", "Icon=quack",
-		"StartupWMClass=quack", "MimeType=text/plain;", launcherMarker,
+		"Name=Quack", "Exec=" + desktopExec(exe) + " %u", "Icon=quack",
+		"StartupWMClass=quack", "MimeType=text/plain;x-scheme-handler/quack;", launcherMarker,
 	} {
 		if !strings.Contains(string(entry), "\n"+s+"\n") {
 			t.Fatal("missing", s)

@@ -41,6 +41,13 @@ func (a *app) showSettings(group settingsGroup) {
 	s.group, s.scroll = group, 0
 	s.focus, s.pressed, s.open = 0, 0, false
 	s.keys = shortcutPage{}
+	if group == extensionsSettings {
+		section := installedSection
+		if len(a.extensions.installed) == 0 {
+			section = discoverSection
+		}
+		a.extensionSection(section)
+	}
 	if group == shortcutSettings {
 		s.focus = shortcutFilter // ready to type
 	}

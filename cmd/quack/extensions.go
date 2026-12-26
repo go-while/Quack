@@ -45,8 +45,9 @@ const extensionCommands commandID = 1 << 20
 const extensionsFile = "extensions.json"
 
 type extensionConfig struct {
-	Folders   []string                   // outside the extensions folder
-	Installed map[string]extensionSource `json:",omitempty"` // from Git, by ID
+	Registries []string                   `json:",omitempty"`
+	Folders    []string                   // outside the extensions folder
+	Installed  map[string]extensionSource `json:",omitempty"` // from Git, by ID
 }
 
 type installedExtension struct {
@@ -74,11 +75,12 @@ type extensionCommand struct {
 }
 
 type extensionScan struct {
-	installed []*installedExtension
-	commands  []extensionCommand
-	problems  []string
-	servers   map[string]*extensionServer // by extension or name of the file
-	wraps     map[extensionWrap][]string
+	registries []string
+	installed  []*installedExtension
+	commands   []extensionCommand
+	problems   []string
+	servers    map[string]*extensionServer // by extension or name of the file
+	wraps      map[extensionWrap][]string
 }
 
 type extensionStatus struct {
@@ -88,6 +90,8 @@ type extensionStatus struct {
 
 // Everything here belongs to the UI thread, except for the client's channels.
 type extensionStore struct {
+	link     string // waits for a local project and an idle prompt
+	catalog  catalog
 	scanned  bool
 	scanning chan extensionScan
 	extensionScan
@@ -921,6 +925,7 @@ func scanExtensions() (s extensionScan) {
 	if err := readConfig(extensionsFile, &config); err != nil {
 		s.problems = append(s.problems, "Could not read "+extensionsFile+" · "+err.Error())
 	}
+	s.registries = config.Registries
 	own := len(dirs)
 	dirs = append(dirs, config.Folders...)
 	seen := make(map[string]bool)
@@ -1157,8 +1162,9 @@ func saveExtensionConfig(change func(*extensionConfig) error) error {
 	if err := readConfig(extensionsFile, &config); err != nil {
 		return err
 	}
+	registries := slices.Clone(config.Registries)
 	folders, installed := slices.Clone(config.Folders), maps.Clone(config.Installed)
-	if err := change(&config); err != nil || slices.Equal(folders, config.Folders) && maps.Equal(installed, config.Installed) {
+	if err := change(&config); err != nil || slices.Equal(registries, config.Registries) && slices.Equal(folders, config.Folders) && maps.Equal(installed, config.Installed) {
 		return err
 	}
 	path, err := configFile(extensionsFile)
@@ -1343,6 +1349,8 @@ func (a *app) pollExtensions(now time.Time) {
 		default:
 		}
 	}
+	a.pollRegistry()
+	a.reviewInstall()
 	a.pollView(now)
 	a.pollPage()
 	if x.client == nil {

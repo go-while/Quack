@@ -12,6 +12,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/QuackEditor/Quack/internal/registry"
 )
 
 const appName = "Quack"
@@ -31,11 +33,14 @@ func run(ready *os.File) (err error) {
 	fullscreen := flag.Bool("fullscreen", false, "use the full desktop")
 	maximized := flag.Bool("maximized", false, "start maximized")
 	var desktop bool
+	if runtime.GOOS == "windows" {
+		flag.BoolVar(&desktop, "install-protocol", false, "register quack:// extension links for this user")
+	}
 	if runtime.GOOS != "darwin" && runtime.GOOS != "windows" {
 		flag.BoolVar(&desktop, "install-desktop", false, "install the Linux/BSD desktop launcher and icons for this executable")
 	}
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "Usage: quack [options] [folder | file | ssh://[user@]host[:port]/folder]")
+		fmt.Fprintln(os.Stderr, "Usage: quack [options] [folder | file | ssh://[user@]host[:port]/folder | quack://extensions/install?url=…]")
 		fmt.Fprintln(os.Stderr, "Run quack to choose a project or quack . to open the current folder.")
 		flag.PrintDefaults()
 	}
@@ -48,6 +53,9 @@ func run(ready *os.File) (err error) {
 		return restartWindows()
 	}
 	if desktop {
+		if runtime.GOOS == "windows" {
+			return registerProtocol()
+		}
 		return installLauncher()
 	}
 	if flag.NArg() > 1 {
@@ -66,7 +74,7 @@ func run(ready *os.File) (err error) {
 	if *trace {
 		traceStart = begin
 	}
-	if runtime.GOOS != "windows" && ready == nil && !*wait && !*trace {
+	if runtime.GOOS != "windows" && !(runtime.GOOS == "darwin" && os.Getppid() == 1) && ready == nil && !*wait && !*trace {
 		return launchDetached(os.Args[1:])
 	}
 	detached, restored := ready != nil, restartedView()
@@ -80,9 +88,22 @@ func run(ready *os.File) (err error) {
 		}
 	}
 	s := &session{}
-	var file string
-	if flag.NArg() != 0 {
-		result := launchProject(ctx, flag.Arg(0))
+	var file, link string
+	if strings.HasPrefix(flag.Arg(0), "quack:") {
+		link = flag.Arg(0)
+		if _, err := registry.ParseInstall(link); err != nil {
+			return err
+		}
+		if forwardInstall(ctx, link) {
+			reportReady()
+			return nil
+		}
+	} else if flag.NArg() != 0 {
+		arg, err := desktopPath(flag.Arg(0))
+		if err != nil {
+			return err
+		}
+		result := launchProject(ctx, arg)
 		if result.raised {
 			reportReady()
 			return nil
@@ -114,6 +135,9 @@ func run(ready *os.File) (err error) {
 	defer a.textRuns.close()
 	a.trace = *trace
 	a.restoreView(restored)
+	if link != "" {
+		a.receiveInstall(link)
+	}
 	a.render()
 	restored.minimize(win)
 	traceStart = time.Time{}
@@ -190,6 +214,7 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 	defer a.stopExtensions()
 	defer a.extensions.programs.end()
 	defer a.stopChoosing()
+	defer a.extensions.catalog.stop()
 	defer a.cancelScan()
 	a.git.requested = true
 	if s.remote == nil {
@@ -274,6 +299,11 @@ func (a *app) runProject(stop <-chan os.Signal, reportReady func()) {
 			timeout = 0
 			if !ev.settled {
 				a.trackRelease(ev)
+			}
+			if ev.kind == evRaise && strings.HasPrefix(ev.file, "quack://") {
+				win.raise()
+				a.receiveInstall(ev.file)
+				continue
 			}
 			if (a.syncUI.peer != nil || a.syncUI.writing) && ev.kind != evWindow && ev.kind != evQuit {
 				continue

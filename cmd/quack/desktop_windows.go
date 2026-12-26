@@ -18,6 +18,7 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/registry"
 )
 
 // Windows does not support Cmd.ExtraFiles. Only editor-launched windows
@@ -77,4 +78,36 @@ func (w *window) pickFolder(context.Context) (string, error) {
 	}
 	defer C.freeFolder(p)
 	return windows.UTF16PtrToString((*uint16)(unsafe.Pointer(p))), nil
+}
+
+// Opt in per user, without elevation. Do not claim another application's scheme.
+func registerProtocol() error {
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	k, exists, err := registry.CreateKey(registry.CURRENT_USER, `Software\Classes\quack`, registry.READ|registry.WRITE)
+	if err != nil {
+		return err
+	}
+	defer k.Close()
+	const title = "URL:Quack Extensions"
+	if exists {
+		old, _, err := k.GetStringValue("")
+		if err != nil || old != title {
+			return errors.New("quack:// already belongs to another application")
+		}
+	}
+	if err := k.SetStringValue("", title); err != nil {
+		return err
+	}
+	if err := k.SetStringValue("URL Protocol", ""); err != nil {
+		return err
+	}
+	command, _, err := registry.CreateKey(k, `shell\open\command`, registry.WRITE)
+	if err != nil {
+		return err
+	}
+	defer command.Close()
+	return command.SetStringValue("", `"`+exe+`" -- "%1"`)
 }

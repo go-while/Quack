@@ -1,0 +1,56 @@
+name: Quack Extensions directory
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - cmd/quack-registry/**
+      - internal/registry/**
+      - .github/workflows/extensions.yml
+  schedule:
+    - cron: '47 */4 * * *'
+
+permissions:
+  contents: write
+  pages: write
+concurrency: extension-directory
+
+jobs:
+  site:
+    if: github.repository == 'QuackEditor/Quack'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version-file: go.mod
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: gh-pages
+          path: site
+      - name: Generate the directory and remove delisted pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          status=$(curl --silent --show-error --retry 2 --max-time 60 --max-filesize 8388608 \
+            --output "$RUNNER_TEMP/registry.json" --write-out '%{http_code}' \
+            https://quackeditor.github.io/extensions/registry.json)
+          if [ "$status" = 404 ] && [ ! -e site/extensions ]; then
+            echo "Waiting for the first registry deployment"
+            exit 0
+          fi
+          if [ "$status" != 200 ]; then
+            echo "Registry returned HTTP $status"
+            exit 1
+          fi
+          go run ./cmd/quack-registry site site < "$RUNNER_TEMP/registry.json"
+          cd site
+          git add -- extensions index.html robots.txt
+          if git diff --cached --quiet; then exit; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "docs: refresh Quack Extensions"
+          git push origin HEAD:gh-pages
+          gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds"
