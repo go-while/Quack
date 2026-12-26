@@ -36,7 +36,7 @@ export function activate(): void {
       await ctx.run("saveAll")
       const { code, output } = await ctx.exec("build")
       const problems = parse(output)
-      await ctx.publishProblems(problems)
+      await ui.setProblems(problems)
       if (code === 0) {
         await ui.notify(problems.length > 0 ? "Built, with warnings" : "Built")
       } else if (problems.length === 0) {

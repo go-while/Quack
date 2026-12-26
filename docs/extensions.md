@@ -122,10 +122,10 @@ A command can also work with the editor. `ctx.select` sets the selection, or sev
 
 ```ts
 const { code, output } = await ctx.exec("check")
-await ctx.publishProblems(parse(output))
+await ui.setProblems(parse(output))
 ```
 
-`ctx.exec` runs a program in the project's folder and returns its exit code and output. `ctx.publishProblems` lists errors in the Problems panel, where a click goes to the place. Each list replaces the extension's last one. Problems of language servers stay. See the [TypeScript Check](../extensions/examples/typescript-check/src/main.ts) and [Build](../extensions/examples/build/src/main.ts) examples.
+`ctx.exec` runs a program in the project's folder and returns its exit code and output. `ui.setProblems` lists errors in the Problems panel, where a click goes to the place. Each list replaces the extension's last one. Problems of language servers stay. See the [TypeScript Check](../extensions/examples/typescript-check/src/main.ts) and [Build](../extensions/examples/build/src/main.ts) examples.
 
 - The extension chooses a program by name and can't change its arguments. The user sees the whole command, and Quack asks again if it changes.
 - With `customPrograms`, Quack asks for the command the first time and shows what will run. It keeps the command for the project outside of the project's folder, and the extension can't read or change it. **Extensions: Change Project Commands** changes or forgets it.

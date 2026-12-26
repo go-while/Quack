@@ -175,7 +175,8 @@ declare module "quack" {
      * command, or under `"customPrograms"`, for which the user types one. You
      * can't pass arguments, and there is no shell or input.
      *
-     * It waits for saves in progress first. The user can go on typing. Running
+     * It waits for saves in progress first. The user can go on typing or switch
+     * tabs, and it doesn't fail with "UserMoved". Running
      * the same program again stops the earlier one, whose call fails with
      * "Cancelled". It also stops with `ctx.signal`, when the command ends, and
      * after 10 minutes. At most 4 run at once.
@@ -187,16 +188,6 @@ declare module "quack" {
      * const { code, output } = await ctx.exec("check")
      */
     exec(program: string): Promise<ExecResult>
-
-    /**
-     * Shows problems in the Problems panel and opens it, without taking the
-     * focus. The user can click one to go there. The list replaces what this
-     * extension published before, so pass an empty one when all is well. It
-     * leaves the problems of language servers alone, and keeps the first 2,000.
-     * @example
-     * await ctx.publishProblems([{ path: "src/a.ts", position: { line: 2, character: 4 }, message: "Missing name" }])
-     */
-    publishProblems(problems: Iterable<Problem>): Promise<void>
 
     /**
      * Shows Quack's review of what a push would send. Only the user can push.
@@ -513,6 +504,17 @@ declare module "quack" {
      * await ui.setStatus({ text: "3 reviews", command: "reviews" })
      */
     function setStatus(status: { /** At most 40 characters. */ readonly text: string; /** Runs on a click. */ readonly command?: string } | null): Promise<void>
+
+    /**
+     * Shows problems in the Problems panel, where the user can click one to go
+     * there. Each call replaces the whole list of this extension, and an empty
+     * one clears it. It leaves the problems of language servers alone, and
+     * keeps the first 2,000. Works while the user goes on typing. The panel
+     * opens by itself only while a command of this extension runs.
+     * @example
+     * await ui.setProblems([{ path: "src/a.ts", position: { line: 2, character: 4 }, message: "Missing name" }])
+     */
+    function setProblems(problems: Iterable<Problem>): Promise<void>
   }
 }
 
@@ -560,7 +562,7 @@ declare module "quack/test" {
     setProgram(name: string, result: Partial<ExecResult> | undefined): void
     /** The programs that `ctx.exec` was asked to run, in order. */
     readonly executed: readonly string[]
-    /** What the extension has published last. */
+    /** What `ui.setProblems` set last. */
     readonly problems: readonly Problem[]
     /** What `ctx.run` ran, in order. The fake editor only records it. */
     readonly ran: readonly QuackCommand[]

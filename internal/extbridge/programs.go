@@ -39,8 +39,8 @@ type Problem struct {
 	Code     string   `json:"code,omitempty"`
 }
 
-type PublishProblems struct {
-	Run      uint64    `json:"run"`
+// SetProblems replaces all problems of an extension.
+type SetProblems struct {
 	Problems []Problem `json:"problems"`
 }
 

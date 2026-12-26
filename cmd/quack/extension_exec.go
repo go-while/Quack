@@ -215,7 +215,7 @@ func (p *extensionProgram) work() (any, error) {
 	return extbridge.ExecResult{Code: cmd.ProcessState.ExitCode(), Output: output.String(), Truncated: output.extra}, nil
 }
 
-// The user can go on typing. A program and its problems don't take the focus.
+// The user can go on typing, since a program doesn't take the focus.
 func (c *extensionClient) runOf(a *app, m extbridge.Message, id uint64) *extensionRun {
 	r := a.extensions.runs[id]
 	if r == nil || r.ext.ID != m.Extension {
@@ -339,15 +339,18 @@ func (a *app) changePrograms() {
 	a.askMenu(choice(iconExtension, "Commands of this project", nil), list...)
 }
 
-func (c *extensionClient) publishFor(a *app, m extbridge.Message, q extbridge.PublishProblems) {
-	r := c.runOf(a, m, q.Run)
-	if r == nil {
+// This needs no command, as the user may have gone on when a build ends. Only a
+// command opens the panel, so that nothing opens it in the background.
+func (c *extensionClient) setProblems(a *app, m extbridge.Message, q extbridge.SetProblems) {
+	ext := a.extensions.byID(m.Extension)
+	if ext == nil {
+		c.reply(m.ID, nil, extbridge.Errorf(extbridge.Cancelled, "The extension is no longer installed"))
 		return
 	}
 	files := make(map[string][]lspbridge.Diagnostic)
 	for _, v := range q.Problems {
 		name := problemFile(a.root, v.Path)
-		d := lspbridge.Diagnostic{Severity: lspbridge.Error, Message: v.Message, Source: r.ext.Name, Code: v.Code}
+		d := lspbridge.Diagnostic{Severity: lspbridge.Error, Message: v.Message, Source: ext.Name, Code: v.Code}
 		if v.Severity == "warning" {
 			d.Severity = lspbridge.Warning
 		}
@@ -355,9 +358,11 @@ func (c *extensionClient) publishFor(a *app, m extbridge.Message, q extbridge.Pu
 		d.Range.End = d.Range.Start
 		files[name] = append(files[name], d)
 	}
-	had := a.session.problems.publish(r.ext.ID, files)
+	had := a.session.problems.publish(ext.ID, files)
 	if len(files) > 0 {
-		a.ProblemsPanel = true
+		for _, r := range a.extensions.runs {
+			a.ProblemsPanel = a.ProblemsPanel || r.ext.ID == ext.ID
+		}
 	} else if had {
 		a.closeEmptyProblems()
 	}

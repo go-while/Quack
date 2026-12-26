@@ -22,7 +22,7 @@ export function activate(): void {
       await ctx.run("saveAll")
       const { code, output } = await ctx.exec("check")
       const problems = parse(output)
-      await ctx.publishProblems(problems)
+      await ui.setProblems(problems)
       if (problems.length > 0) return
       if (code === 0) {
         await ui.notify("No type errors")

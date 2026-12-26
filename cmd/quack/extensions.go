@@ -522,8 +522,8 @@ func (c *extensionClient) handle(m extbridge.Message) func(*app) {
 			return refuse(err)
 		}
 		return func(a *app) { c.execFor(a, m, q) }
-	case "problems.publish":
-		var q extbridge.PublishProblems
+	case "ui.setProblems":
+		var q extbridge.SetProblems
 		if err := parse(&q); err != nil {
 			return refuse(err)
 		}
@@ -533,7 +533,7 @@ func (c *extensionClient) handle(m extbridge.Message) func(*app) {
 		for i, v := range q.Problems {
 			q.Problems[i].Message, q.Problems[i].Code = extensionText(v.Message, 1000), extensionText(v.Code, 40)
 		}
-		return func(a *app) { c.publishFor(a, m, q) }
+		return func(a *app) { c.setProblems(a, m, q) }
 	case "documents.select":
 		var q extbridge.Select
 		if err := parse(&q); err != nil {

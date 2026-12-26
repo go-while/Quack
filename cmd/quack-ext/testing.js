@@ -81,7 +81,7 @@ const methods = {
     if (r === undefined) throw new Error(`The test has no result for the program "${program}". Add one with editor.setProgram().`)
     return r === null ? null : { code: r.code || 0, output: r.output || "", truncated: !!r.truncated }
   },
-  "problems.publish": ({ problems }) => {
+  "ui.setProblems": ({ problems }) => {
     state.problems = problems.map(v => {
       const { code, ...rest } = v
       return code === "" ? rest : v

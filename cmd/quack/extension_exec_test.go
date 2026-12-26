@@ -247,7 +247,7 @@ func TestExtensionProblems(t *testing.T) {
 	a, c := execApp(t)
 	publish := func(list ...extbridge.Problem) {
 		t.Helper()
-		if m := askQuack(t, a, c, "problems.publish", extbridge.PublishProblems{Run: 1, Problems: list}); m.Error != nil {
+		if m := askQuack(t, a, c, "ui.setProblems", extbridge.SetProblems{Problems: list}); m.Error != nil {
 			t.Fatal(m.Error)
 		}
 	}
@@ -289,6 +289,19 @@ func TestExtensionProblems(t *testing.T) {
 	if a.ProblemsPanel {
 		t.Fatal("an empty panel stays")
 	}
+	run := a.extensions.runs[1]
+	delete(a.extensions.runs, 1)
+	publish(extbridge.Problem{Path: "a.txt", Severity: "error", Message: "x"})
+	if a.ProblemsPanel || len(p.shown) != 1 {
+		t.Fatal("opened the panel in the background")
+	}
+	a.extensions.runs[1] = run
+	a.doc().typeText("x", true)
+	publish(extbridge.Problem{Path: "a.txt", Severity: "error", Message: "x"})
+	if !a.ProblemsPanel {
+		t.Fatal("typing kept the panel closed")
+	}
+	publish()
 	a.ProblemsPanel = true // from the last session, before servers answer
 	a.extensionsFound()
 	if !a.ProblemsPanel {
