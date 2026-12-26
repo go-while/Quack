@@ -81,3 +81,26 @@ func TestReadmeRuns(t *testing.T) {
 		t.Fatal(e)
 	}
 }
+
+func TestReadmeLegacyHeadings(t *testing.T) {
+	e := Entry{Name: "Issues & Pull Requests", Readme: "Issues & Pull Requests\n\nBrowse issues.\n\nInstall\n\nChoose Install.\n\nUse\n\n• Open an issue\n\nTokens\n\nService  │  Requirements\n\nAdd a service\n\nWrite a file.\n\nFirst line\nSecond line\n\nDone"}
+	var kinds []string
+	for _, line := range e.ReadmeLines() {
+		if line.Kind != "space" {
+			kinds = append(kinds, line.Kind)
+		}
+	}
+	if got := strings.Join(kinds, ","); got != "heading,paragraph,subheading,paragraph,subheading,item,subheading,table,subheading,paragraph,paragraph,paragraph,paragraph" {
+		t.Fatal(got)
+	}
+
+	e.Readme = "Pond\n\nInstall\n\nOpen Settings."
+	if e.ReadmeLines()[2].Kind != "paragraph" {
+		t.Fatal("inferred a heading in unrelated plain text")
+	}
+	e.Name = "Pond"
+	e.ReadmeRuns = []lspbridge.HoverRun{{Start: 0, End: 4, Style: lspbridge.Heading, Level: 1}}
+	if e.ReadmeLines()[2].Kind != "paragraph" {
+		t.Fatal("overrode the published formatting")
+	}
+}

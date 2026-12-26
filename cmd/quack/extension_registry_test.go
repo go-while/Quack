@@ -282,6 +282,26 @@ func TestWebLinkMenu(t *testing.T) {
 	}
 }
 
+func TestRegistryReadmeHeadingFonts(t *testing.T) {
+	a := settingsApp(1000)
+	e := pondListing()
+	e.Readme = "Pond\n\nInstall\n\nOpen Settings."
+	for _, level := range []int{0, 2, 3} {
+		if level > 0 {
+			e.ReadmeRuns = []lspbridge.HoverRun{
+				{Start: 0, End: 4, Style: lspbridge.Heading, Level: 1},
+				{Start: 6, End: 13, Style: lspbridge.Heading, Level: level},
+			}
+		}
+		layout := a.layoutReadme(listing{Entry: e}, extensionWrap{width: 810})
+		title, section, body := layout.blocks[0], layout.blocks[1], layout.blocks[2]
+		if title.pieces[0].font != &a.heading || section.pieces[0].font != a.sectionFont() ||
+			body.pieces[0].font != &a.ui || section.h <= body.h || title.h <= section.h {
+			t.Fatalf("level %d lost the README heading hierarchy", level)
+		}
+	}
+}
+
 func TestRegistryDetailActions(t *testing.T) {
 	a := settingsApp(1000)
 	a.showSettings(extensionsSettings)

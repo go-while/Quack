@@ -52,7 +52,7 @@ func (a *app) layoutReadme(e listing, key extensionWrap) *readmeLayout {
 			step = 30
 		case "minor":
 			b.y += 8
-			step = 25
+			step = 28
 		case "item":
 			inset = 22
 			pad = 2
@@ -92,7 +92,7 @@ func (a *app) wrapReadme(l *readmeLayout, b *readmeBlock, parts []registry.Readm
 		switch {
 		case b.kind == "heading":
 			f = &a.heading
-		case b.kind == "subheading":
+		case b.kind == "subheading" || b.kind == "minor":
 			f = a.sectionFont()
 		case p.Code() || b.kind == "code":
 			f = &a.code

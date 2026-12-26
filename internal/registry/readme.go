@@ -3,6 +3,7 @@ package registry
 import (
 	"net/url"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/QuackEditor/Quack/internal/lspbridge"
@@ -127,9 +128,39 @@ func (e *Entry) ReadmeLines() []ReadmeLine {
 		lines = append(lines, line)
 		start = end + 1
 	}
+	if len(e.ReadmeRuns) == 0 {
+		legacyHeadings(lines, e.Name)
+	}
 	for i := range lines {
 		lines[i].First = i == 0 || lines[i-1].Kind != lines[i].Kind
 		lines[i].Last = i+1 == len(lines) || lines[i+1].Kind != lines[i].Kind
 	}
 	return lines
+}
+
+// Older indexes flattened Markdown to text with blank lines between blocks.
+// Only infer headings if the document opens with the extension's own name.
+// Leave sentences, multi-line paragraphs, lists and tables alone.
+func legacyHeadings(lines []ReadmeLine, name string) {
+	if len(lines) < 3 || lines[0].Kind != "paragraph" || lines[1].Kind != "space" ||
+		!strings.EqualFold(lines[0].Parts[0].Text, name) {
+		return
+	}
+	lines[0].Kind = "heading"
+	for i := 2; i+2 < len(lines); i++ {
+		if lines[i].Kind != "paragraph" || lines[i-1].Kind != "space" ||
+			lines[i+1].Kind != "space" || lines[i+2].Kind == "space" {
+			continue
+		}
+		text := lines[i].Parts[0].Text
+		if utf8.RuneCountInString(text) > 48 || len(strings.Fields(text)) > 6 {
+			continue
+		}
+		first, _ := utf8.DecodeRuneInString(text)
+		if unicode.IsLetter(first) && !strings.ContainsFunc(text, func(r rune) bool {
+			return !unicode.IsLetter(r) && !unicode.IsMark(r) && !unicode.IsDigit(r) && !strings.ContainsRune(" &/-'’", r)
+		}) {
+			lines[i].Kind = "subheading"
+		}
+	}
 }
