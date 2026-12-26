@@ -11,6 +11,10 @@ packaging/update_site.py 0.15.0 path/to/gh-pages-checkout
 
 `update_site.py` changes the versions in `index.html` and the date in `sitemap.xml`. Add new download targets by hand. `update.py` sets the version and checksums in every recipe. If you change anything else in `PKGBUILD`, regenerate `.SRCINFO` on Arch with `makepkg --printsrcinfo > .SRCINFO` and raise `pkgrel`.
 
+Every package has three programs: `quack`, `quack-lsp` for language servers and `quack-ext` for extensions. The two helpers must be beside `quack` or on `PATH`. `package.py` builds an extension with the finished `quack-ext` on each target, so a broken one stops the release.
+
+The AUR recipe copies `quack-ext` only if the archive has it, since releases up to 0.21.0 don't.
+
 ## deb and rpm
 
 Every release includes these for x86-64 and ARM64, so there is nothing to publish by hand. `.github/gui/package.py` builds them from `nfpm.yaml` using the same files as the Linux archive. The packages aren't signed.

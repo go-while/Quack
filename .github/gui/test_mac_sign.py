@@ -41,6 +41,7 @@ class MacSigningTest(unittest.TestCase):
         contents = self.root / "Contents"
         rg = macho(contents / "MacOS/rg", cpu=0x1000007)
         lsp = macho(contents / "MacOS/quack-lsp")
+        ext = macho(contents / "MacOS/quack-ext")
         helper = app(contents / "Helpers/Search Helper.app", "search")
         framework = helper / "Contents/Frameworks/Search.framework"
         version = framework / "Versions/A"
@@ -55,14 +56,14 @@ class MacSigningTest(unittest.TestCase):
         calls = self.commands()
         signed = [cmd for cmd in calls if "--sign" in cmd]
         paths = [cmd[-1] for cmd in signed]
-        self.assertCountEqual(paths, [rg, lsp, helper, framework, dylib, plugin, self.root])
+        self.assertCountEqual(paths, [rg, lsp, ext, helper, framework, dylib, plugin, self.root])
         self.assertLess(paths.index(dylib), paths.index(framework))
         self.assertLess(paths.index(framework), paths.index(helper))
         self.assertEqual(paths[-1], self.root)
         for cmd in signed:
             self.assertEqual(cmd[:5], ["codesign", "--force", "--sign", "-", "--timestamp=none"])
             self.assertNotIn("--deep", cmd)
-            self.assertEqual("--preserve-metadata=entitlements" in cmd, cmd[-1] in (rg, lsp, helper, self.root))
+            self.assertEqual("--preserve-metadata=entitlements" in cmd, cmd[-1] in (rg, lsp, ext, helper, self.root))
         self.assertEqual(signed[paths.index(framework)][-3:], ["--bundle-version", "A", framework])
         checks = []
         for bundle in (helper, self.root):

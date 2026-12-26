@@ -120,7 +120,7 @@ def mac_app(root, version):
             shutil.copy(f, frameworks)
     # Resolve each versioned install name to the real file without leaving
     # symlinks or references to a runner's build directory in the zip.
-    for path in [*frameworks.glob("*"), contents/"MacOS/quack-lsp", contents/"MacOS/quack"]:
+    for path in [*frameworks.glob("*"), contents/"MacOS/quack-lsp", contents/"MacOS/quack-ext", contents/"MacOS/quack"]:
         path.chmod(0o755)
         for line in sp.check_output(["otool", "-L", path], text=True).splitlines()[1:]:
             if "compatibility version" not in line:
@@ -143,6 +143,15 @@ def linux_packages(name, arch, version):
     for kind in ("deb", "rpm"):
         sp.check_call(["go", "run", NFPM, "package", "--config", "packaging/nfpm.yaml",
                        "--packager", kind, "--target", f"{name}.{kind}"], env=env)
+
+
+def check_extensions(tool):
+    # Compile and run an extension with the packaged tool. This finds a target
+    # where its JavaScript engine doesn't work.
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(tmp) / "hello"
+        for command in ("new", "test"):
+            sp.check_call([tool.resolve(), command, folder])
 
 
 def build(target, dest):
@@ -201,8 +210,13 @@ def build(target, dest):
         linked = sp.check_output(["ldd", exe.resolve()], text=True)
         if str(runtime.resolve() / "libSDL3.so.0") not in linked:
             raise ValueError(f"{exe} did not load the packaged SDL3:\n{linked}")
-    helper = base / ("quack-lsp.exe" if system == "windows" else "quack-lsp")
-    sp.check_call(["go", "build", "-trimpath", "-ldflags", "-s -w", "-o", helper, "./cmd/quack-lsp"])
+    for name in ("quack-lsp", "quack-ext"):
+        flags = "-s -w"
+        if version and name == "quack-ext":
+            flags += " -X main.appVersion=" + version
+        helper = base / (name + (".exe" if system == "windows" else ""))
+        sp.check_call(["go", "build", "-trimpath", "-ldflags", flags, "-o", helper, "./cmd/" + name])
+    check_extensions(helper)
     docs = root
     if system == "windows":
         resources = sp.check_output(["llvm-readobj", "--coff-resources", exe], text=True)

@@ -25,7 +25,8 @@ sha256sums_aarch64=('fc3e0c560f4a8b4bdc69d7c5d8a0a4a1110940203be62391da05291e901
 package() {
   cd quack
   # Leave out quack-libs. Arch provides SDL3.
-  install -Dm755 -t "$pkgdir/usr/bin" quack quack-lsp
+  # quack-ext is missing from releases before extensions.
+  install -Dm755 -t "$pkgdir/usr/bin" quack quack-lsp $(ls quack-ext 2>/dev/null)
   install -Dm644 -t "$pkgdir/usr/share/applications" share/applications/quack.desktop
   cp -r --no-preserve=ownership share/icons "$pkgdir/usr/share/"
   install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" LICENSE THIRD_PARTY_NOTICES

@@ -11,12 +11,14 @@ description: A tiny, lightning-fast code editor
 homepage: https://quackeditor.com/
 license: MIT
 
-# Keep the bundled SDL3 private. Quack finds it and quack-lsp beside itself.
+# Keep the bundled SDL3 private. Quack finds it, quack-lsp and quack-ext beside itself.
 contents:
   - src: stage/quack/quack
     dst: /usr/lib/quack/quack
   - src: stage/quack/quack-lsp
     dst: /usr/lib/quack/quack-lsp
+  - src: stage/quack/quack-ext
+    dst: /usr/lib/quack/quack-ext
   - src: stage/quack/quack-libs/libSDL3.so.0
     dst: /usr/lib/quack/quack-libs/libSDL3.so.0
   - src: /usr/lib/quack/quack
