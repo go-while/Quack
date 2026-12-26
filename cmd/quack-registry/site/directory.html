@@ -32,12 +32,15 @@
   <h1>{{.Name}}</h1>
   <div class="panel">
     {{template "summary" .}}
-    <p class="meta">{{.ID}} · {{or .License "License unspecified"}} · Quack extension API {{.API}}{{if .Tag}} · {{.Tag}}{{end}}</p>
+    <p class="meta">{{.ID}} · {{or .License "License unspecified"}}{{if .Tag}} · {{.Tag}}{{end}}</p>
     <p class="meta">Registered commit <code>{{.Commit}}</code></p>
     <a href="{{.WebURL}}">Source repository ↗</a> {{if .Issues}} · <a href="{{.Issues}}">Issues ↗</a>{{end}}
   </div>
   <section class="installation">
-    <a class="install" href="{{install .}}">Install in Quack</a>
+    <a class="install" href="{{install .}}">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
+      Install in Quack
+    </a>
     <p>Confirm the source and permissions in Quack. Extensions run third-party code. A listing does not guarantee safety.</p>
     <p>No link handler? Use <b>Extensions → Install from Git</b> with this URL. A direct Git install follows the repository’s default branch.</p>
     <div class="copy"><input aria-label="Git URL" readonly value="{{.Repository}}"><button>Copy URL</button></div>
