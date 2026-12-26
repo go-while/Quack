@@ -54,12 +54,16 @@ func (a *app) wrapExtension(f *face, text string, width int) []string {
 // The text of an extension in Settings, all of it.
 type extensionLines struct {
 	name  []string
+	about string // beside the name, or empty if it is in the notes
 	notes []string
 	top   int // where the text starts below the row
 	width int
 }
 
-const extensionButton = 100
+const (
+	extensionButton = 100
+	extensionGap    = 10 // between the name and the version
+)
 
 type extensionAction struct {
 	label string
@@ -90,6 +94,9 @@ func (a *app) extensionRow(v *installedExtension, c settingsColumn) (t extension
 		about += " · " + v.source.short()
 	}
 	t.name = a.wrapExtension(&a.strong, extensionText(v.Name, 1000), t.width)
+	if last := t.name[len(t.name)-1]; a.width(&a.strong, last)+extensionGap+a.width(&a.small, about) <= t.width {
+		t.about, about = about, ""
+	}
 	for _, s := range []string{about, extensionText(v.Description, 10000)} {
 		if s != "" {
 			t.notes = append(t.notes, a.wrapExtension(&a.small, s, t.width)...)
@@ -173,10 +180,12 @@ func (a *app) extensionSettings(c settingsColumn) {
 		}
 		t := a.extensionRow(v, c)
 		y := c.y + t.top + 22
+		end := 0
 		for _, line := range t.name {
-			a.label(&a.strong, c.x, y, line, a.fg)
+			end = a.label(&a.strong, c.x, y, line, a.fg)
 			y += extensionLine
 		}
+		a.note(end+extensionGap, y-extensionLine, t.about, a.dim)
 		for _, line := range t.notes {
 			a.note(c.x, y, line, a.dim)
 			y += extensionLine
