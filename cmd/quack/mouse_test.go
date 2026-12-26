@@ -255,7 +255,7 @@ func TestEmptyEditorDuckSwitchesProject(t *testing.T) {
 	a := previewApp(t)
 	a.win = &window{}
 	a.w, a.h = 1190, 790
-	duck := a.projectDuckArea()
+	duck := a.startLayout().duck
 	x, y := duck.x+duck.w/2, duck.y+duck.h/2
 	a.mouse(event{kind: evMouse, x: x, y: y})
 	if a.win.cursor != cursorHand {
@@ -296,7 +296,7 @@ func TestEmptyEditorActions(t *testing.T) {
 		a := previewApp(t)
 		a.win = &window{}
 		a.w, a.h = 1190, 790
-		b := a.startActionBox(i)
+		b := a.startLayout().actions[i]
 		x, y := b.x+b.w/2, b.y+b.h/2
 		a.mouse(event{kind: evMouse, x: x, y: y})
 		if a.win.cursor != cursorHand || a.editorRegion(x, y) != v.region {
@@ -334,15 +334,16 @@ func TestStartPathCopy(t *testing.T) {
 	a.icons[iconDuplicate], a.icons[iconCheck] = box{x: 1001, w: 20, h: 20}, box{x: 1002, w: 20, h: 20}
 	drawn := func(id symbol) bool {
 		a.list = nil
-		_, b := a.startPath()
-		a.drawStartPath(a.editorRegion(a.mx, a.my) == editorRootPath)
+		l := a.startLayout()
+		b := l.path
+		a.drawStartPath(l, a.editorRegion(a.mx, a.my) == editorRootPath)
 		if text := int(a.list[0].x); text < b.x || text > b.x+7 {
 			t.Fatal("the path moved", text, b)
 		}
 		return slices.ContainsFunc(a.list, func(q quad) bool { return int(q.u) == a.icons[id].x })
 	}
-	path, b := a.startPath()
-	duck := a.projectDuckArea()
+	l := a.startLayout()
+	path, b, duck := l.pathText, l.path, l.duck
 	if mid := b.x + a.width(&a.ui, path)/2; mid != duck.x+duck.w/2 {
 		t.Fatal("the path is not centered", mid, duck)
 	}

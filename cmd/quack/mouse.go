@@ -128,14 +128,15 @@ func (a *app) editorRegion(x, y int) editorRegion {
 		return outsideEditor
 	case a.doc() == nil:
 		if a.current() == nil && !a.gitPreviewOpen() && !a.popupOpen() && a.dialog == "" {
-			if a.projectDuckArea().has(x, y) {
+			l := a.startLayout()
+			if l.duck.has(x, y) {
 				return editorDuck
 			}
-			if _, b := a.startPath(); b.has(x, y) {
+			if l.path.has(x, y) {
 				return editorRootPath
 			}
 			for i, v := range startActions {
-				if a.startActionBox(i).has(x, y) {
+				if l.actions[i].has(x, y) {
 					return v.region
 				}
 			}

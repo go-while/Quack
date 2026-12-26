@@ -32,7 +32,7 @@ func TestTips(t *testing.T) {
 				}
 			}
 		}
-		if n := len(a.wrapTip(tip, 435)); n < 1 || n > tipRows {
+		if n := len(a.wrapTip(tip, tipWidth)); n < 1 || n > 2 {
 			t.Errorf("%d lines: %s", n, strings.Join(text, " "))
 		}
 	}
@@ -44,9 +44,11 @@ func TestTipShowsShortcutsInEffect(t *testing.T) {
 		return slices.ContainsFunc(parts, func(p tipPart) bool { return p.key && p.text == "Ctrl+J" })
 	})
 	keys := func() (list []string) {
-		for _, p := range a.currentTip() {
-			if p.key {
-				list = append(list, p.text)
+		for _, line := range a.tipLines(tipWidth) {
+			for _, p := range line.parts {
+				if p.key {
+					list = append(list, p.text)
+				}
 			}
 		}
 		return
@@ -68,22 +70,46 @@ func TestTipPunctuationStaysWithKey(t *testing.T) {
 	}
 }
 
-func TestTipFitsBelowActions(t *testing.T) {
+func TestStartLayoutCentered(t *testing.T) {
 	a := scrollApp()
 	a.Tabs, a.root = nil, "/work/project"
-	shown := false
-	for a.w, a.h = 700, 200; a.h < 1000; a.h++ {
-		area, ok := a.startTip()
-		if !ok {
-			continue
-		}
-		shown = true
-		last := a.startActionBox(len(startActions) - 1)
-		if a.projectDuckArea().y < a.barHeight() || area.y != last.y+last.h+keyRow || area.y+area.h > a.h-statusHeight {
-			t.Fatal("no room for the tip", a.h, area)
+	for _, width := range []int{300, 647} {
+		a.w = a.Width + width
+		for a.h = 300; a.h < 1000; a.h++ {
+			l := a.startLayout()
+			last := l.actions[len(l.actions)-1]
+			end := last.y + last.h
+			if l.tip.h > 0 {
+				if l.tip.y <= end || l.tip.x < a.Width || l.tip.x+l.tip.w > a.w {
+					t.Fatal("tip outside editor or overlapping actions", width, a.h, l.tip)
+				}
+				for _, line := range l.lines {
+					if line.width+2*tipPad > l.tip.w {
+						t.Fatal("tip too wide", width, line.width, l.tip)
+					}
+				}
+				end = l.tip.y + l.tip.h
+			} else if a.h >= 590 {
+				t.Fatal("missing tip", width, a.h)
+			}
+			above, below := l.duck.y-a.barHeight(), a.h-statusHeight-end
+			if above < 0 || below < 0 || abs(above-below) > 1 {
+				t.Fatal("unequal space around the start screen", width, a.h, above, below)
+			}
 		}
 	}
-	if !shown {
-		t.Fatal("no tip at any height")
+}
+
+func TestStartLayoutFollowsTipHeight(t *testing.T) {
+	a := scrollApp()
+	a.Tabs, a.root, a.h = nil, "/work/project", 590
+	a.tip = slices.IndexFunc(tips, func(parts []tipPart) bool {
+		return slices.ContainsFunc(parts, func(p tipPart) bool { return p.key && p.text == "Alt+Z" })
+	})
+	wide := a.startLayout()
+	a.w = a.Width + 300
+	narrow := a.startLayout()
+	if len(wide.lines) != 1 || len(narrow.lines) != 2 || wide.duck.y-narrow.duck.y != tipRow/2 {
+		t.Fatal("the stack should move up by half a line when the tip wraps", wide, narrow)
 	}
 }

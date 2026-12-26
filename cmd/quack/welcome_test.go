@@ -25,7 +25,7 @@ func TestEmptyEditorStableWhenGitStatusArrives(t *testing.T) {
 	for r := ' '; r <= '~'; r++ {
 		glyphs[r] = glyph{at: box{w: 7, h: 12}, advance: 7}
 	}
-	a.ui.glyphs, a.small.glyphs = glyphs, glyphs
+	a.ui.glyphs, a.small.glyphs, a.strong.glyphs = glyphs, glyphs, glyphs
 	a.codeView()
 	first := a.list
 	a.list = nil
