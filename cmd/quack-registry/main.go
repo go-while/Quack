@@ -12,6 +12,7 @@ import (
 	"image/png"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"unicode"
 
@@ -30,7 +31,7 @@ func main() {
 
 func run(args []string) error {
 	if len(args) == 0 {
-		return errors.New("expected manifest, readme, icon, screenshot, validate or site")
+		return errors.New("expected manifest, readme, icon, screenshot, screenshot2x, validate or site")
 	}
 	b, err := io.ReadAll(io.LimitReader(os.Stdin, registry.MaxBytes+1))
 	if err != nil {
@@ -58,12 +59,12 @@ func run(args []string) error {
 		}, markdown.Page(string(b)).Hover)
 		_, err = io.WriteString(os.Stdout, text)
 		return err
-	case "icon", "screenshot":
-		size := 128
-		if args[0] == "screenshot" {
-			size = 1200
-		}
-		return thumbnail(b, size, os.Stdout)
+	case "icon":
+		return thumbnail(b, 128, os.Stdout)
+	case "screenshot":
+		return thumbnail(b, registry.MaxScreenshot, os.Stdout)
+	case "screenshot2x":
+		return thumbnail(b, 2*registry.MaxScreenshot, os.Stdout)
 	case "validate", "site":
 		idx, err := registry.Parse(b)
 		if err != nil {
@@ -72,10 +73,19 @@ func run(args []string) error {
 		if args[0] == "validate" {
 			return nil
 		}
-		if len(args) != 2 {
-			return errors.New("provide a gh-pages checkout")
+		if len(args) != 2 && len(args) != 3 {
+			return errors.New("provide a gh-pages checkout and optional image source URL")
 		}
-		return generateSite(idx, args[1])
+		if err := generateSite(idx, args[1]); err != nil {
+			return err
+		}
+		dir := filepath.Join(args[1], "extensions")
+		if len(args) == 3 {
+			if err := mirrorImages(idx, args[2], filepath.Join(dir, "images")); err != nil {
+				return err
+			}
+		}
+		return os.WriteFile(filepath.Join(dir, "registry.json"), b, 0644)
 	}
 	return errors.New("unknown command")
 }
@@ -91,6 +101,10 @@ func thumbnail(data []byte, limit int, w io.Writer) error {
 		return err
 	}
 	if n := max(c.Width, c.Height); n > limit {
+		// Keep the fallback at the same logical size as its 2x source.
+		if limit == registry.MaxScreenshot {
+			limit = min(limit, (n+1)/2)
+		}
 		dst := image.NewNRGBA(image.Rect(0, 0, max(1, c.Width*limit/n), max(1, c.Height*limit/n)))
 		draw.ApproxBiLinear.Scale(dst, dst.Bounds(), src, src.Bounds(), draw.Src, nil)
 		src = dst

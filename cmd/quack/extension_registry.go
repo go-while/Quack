@@ -54,20 +54,21 @@ type registryResult struct {
 }
 
 type catalog struct {
-	sources   []string
-	indexes   map[string]*registry.Index
-	problems  map[string]string
-	cached    map[string]bool
-	entries   []listing
-	byID      map[string]listing
-	delisted  map[string]bool
-	results   chan registryResult
-	remaining int
-	ctx       context.Context
-	cancel    context.CancelFunc
-	images    map[string]*image.NRGBA
-	loaded    chan registryImage
-	pending   int
+	sources    []string
+	indexes    map[string]*registry.Index
+	problems   map[string]string
+	cached     map[string]bool
+	entries    []listing
+	byID       map[string]listing
+	delisted   map[string]bool
+	results    chan registryResult
+	remaining  int
+	ctx        context.Context
+	cancel     context.CancelFunc
+	images     map[registryImageKey][]*image.NRGBA
+	imageBytes int
+	loaded     chan registryImage
+	pending    int
 }
 
 func (c *catalog) stop() {
@@ -171,7 +172,13 @@ func downloadRegistryData(ctx context.Context, address string, limit int64) ([]b
 }
 
 func readRegistry(ctx context.Context, address string, results chan<- registryResult) {
-	if idx, err := registry.Parse(cachedData(address, registry.MaxBytes)); err == nil {
+	cached := cachedData(address, registry.MaxBytes)
+	if address == registry.Official && cached == nil {
+		// Keep offline discovery working across the move to quackeditor.com.
+		// Refresh only from the new URL. Image caches already use content hashes.
+		cached = cachedData("https://quackeditor.github.io/extensions/registry.json", registry.MaxBytes)
+	}
+	if idx, err := registry.Parse(cached); err == nil {
 		results <- registryResult{url: address, index: idx, cached: true}
 		postWake()
 	}
@@ -213,7 +220,7 @@ func (a *app) refreshRegistry() {
 	c.ctx, c.cancel = context.WithCancel(context.Background())
 	c.results = make(chan registryResult, 2*len(c.sources))
 	c.remaining = len(c.sources)
-	c.images = make(map[string]*image.NRGBA)
+	c.images = make(map[registryImageKey][]*image.NRGBA)
 	c.loaded = make(chan registryImage, 3)
 	for _, address := range c.sources {
 		go readRegistry(c.ctx, address, c.results)
@@ -254,11 +261,15 @@ func (a *app) pollRegistry() {
 			a.paint = true
 		case im := <-c.loaded:
 			c.pending--
-			if len(c.images) > 128 {
+			if len(c.images) > 128 || c.imageBytes > 32<<20 {
 				clear(c.images)
+				c.imageBytes = 0
 				clear(a.avatarTiles)
 			}
-			c.images[im.key] = im.img
+			c.images[im.key] = im.tiles
+			for _, tile := range im.tiles {
+				c.imageBytes += len(tile.Pix)
+			}
 			a.paint = true
 		default:
 			if changed {
@@ -275,12 +286,17 @@ func (a *app) pollRegistry() {
 	}
 }
 
-type registryImage struct {
-	key string
-	img *image.NRGBA
+type registryImageKey struct {
+	source string
+	size   int // physical pixels
 }
 
-func readRegistryImage(ctx context.Context, source, hash string) *image.NRGBA {
+type registryImage struct {
+	key   registryImageKey
+	tiles []*image.NRGBA
+}
+
+func readRegistryImage(ctx context.Context, source, hash string) image.Image {
 	// Content addresses are validated when the index is read. No third-party
 	// tracking URLs, SVG, remote HTML or redirects are followed.
 	valid := func(b []byte) bool { return len(b) <= registry.MaxImage && fmt.Sprintf("%x", sha256.Sum256(b)) == hash }
@@ -300,7 +316,7 @@ func readRegistryImage(ctx context.Context, source, hash string) *image.NRGBA {
 
 // Folder installs and direct Git installs can have icons without a registry.
 // Resolve them inside the extension, even when a folder contains symlinks.
-func readExtensionIcon(dir, name string) *image.NRGBA {
+func readExtensionIcon(dir, name string) image.Image {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return nil
@@ -324,7 +340,7 @@ func readExtensionIcon(dir, name string) *image.NRGBA {
 	return decodeExtensionImage(b, true)
 }
 
-func decodeExtensionImage(b []byte, local bool) *image.NRGBA {
+func decodeExtensionImage(b []byte, local bool) image.Image {
 	cfg, format, err := image.DecodeConfig(bytes.NewReader(b))
 	if err != nil || format != "png" && !(local && format == "jpeg") {
 		return nil
@@ -333,23 +349,42 @@ func decodeExtensionImage(b []byte, local bool) *image.NRGBA {
 		if cfg.Width > 8192 || cfg.Height > 8192 || cfg.Width*cfg.Height > 16<<20 {
 			return nil
 		}
-	} else if cfg.Width > 1200 || cfg.Height > 1200 {
+	} else if max(cfg.Width, cfg.Height) > registry.MaxScreenshot {
 		return nil
 	}
 	src, _, err := image.Decode(bytes.NewReader(b))
 	if err != nil {
 		return nil
 	}
-	scale := max(1.0, float64(max(cfg.Width, cfg.Height))/240)
-	dst := image.NewNRGBA(image.Rect(0, 0, max(1, int(float64(cfg.Width)/scale)), max(1, int(float64(cfg.Height)/scale))))
-	draw.ApproxBiLinear.Scale(dst, dst.Bounds(), src, src.Bounds(), draw.Src, nil)
-	return dst
+	return src
+}
+
+// Scale once on the loader thread before splitting. Each strip needs its own
+// packed rows for the atlas, but keeps its original x coordinate for painting.
+func extensionTiles(src image.Image, size int) []*image.NRGBA {
+	if src == nil {
+		return nil
+	}
+	w, h := src.Bounds().Dx(), src.Bounds().Dy()
+	dst := image.NewNRGBA(image.Rect(0, 0, max(1, w*size/max(w, h)), max(1, h*size/max(w, h))))
+	draw.CatmullRom.Scale(dst, dst.Rect, src, src.Bounds(), draw.Src, nil)
+	const strip = 256 // 1024 bytes per atlas row
+	if dst.Rect.Dx() <= strip {
+		return []*image.NRGBA{dst}
+	}
+	var tiles []*image.NRGBA
+	for x := 0; x < dst.Rect.Dx(); x += strip {
+		tile := image.NewNRGBA(image.Rect(x, 0, min(x+strip, dst.Rect.Dx()), dst.Rect.Dy()))
+		draw.Draw(tile, tile.Rect, dst, tile.Rect.Min, draw.Src)
+		tiles = append(tiles, tile)
+	}
+	return tiles
 }
 
 func (a *app) installedIcon(b box, v *installedExtension) {
 	if v.Icon != "" {
 		dir, name := v.dir, v.Icon
-		a.extensionImage(b, filepath.Join(dir, name)+"\x00"+v.source.Commit, func(context.Context) *image.NRGBA {
+		a.extensionImage(b, filepath.Join(dir, name)+"\x00"+v.source.Commit, func(context.Context) image.Image {
 			return readExtensionIcon(dir, name)
 		})
 		return
@@ -362,44 +397,45 @@ func (a *app) installedIcon(b box, v *installedExtension) {
 }
 
 func (a *app) listingImage(b box, source, hash string) {
-	a.extensionImage(b, hash, func(ctx context.Context) *image.NRGBA {
+	a.extensionImage(b, hash, func(ctx context.Context) image.Image {
 		return readRegistryImage(ctx, source, hash)
 	})
 }
 
-// Load only visible icons and screenshots. Reuse Quack's RGBA atlas and its
-// invalidation on a DPI change. A color tile fits at most 256 pixels across.
-func (a *app) extensionImage(b box, key string, load func(context.Context) *image.NRGBA) {
+// Load only visible icons and screenshots at the current display scale.
+func (a *app) extensionImage(b box, source string, load func(context.Context) image.Image) {
 	if b.y+b.h < a.barHeight() || b.y > a.h {
 		return
 	}
 	c := &a.extensions.catalog
-	src, ok := c.images[key]
-	if !ok && key != "" && c.ctx != nil && c.pending < 3 {
+	key := registryImageKey{source, min(1024, a.px(min(b.w, b.h)))}
+	tiles, ok := c.images[key]
+	if !ok && source != "" && c.ctx != nil && c.pending < 3 {
 		c.images[key] = nil
 		c.pending++
 		ctx, ch := c.ctx, c.loaded
 		go func() {
-			ch <- registryImage{key, load(ctx)}
+			ch <- registryImage{key, extensionTiles(load(ctx), key.size)}
 			postWake()
 		}()
 	}
-	if src == nil {
+	if len(tiles) == 0 {
 		a.icon(iconExtension, b.x+b.w/2, b.y+b.h/2, a.blue)
 		return
 	}
-	size := min(240, a.px(min(b.w, b.h)))
-	tile := avatarTile{src, size}
-	at := a.avatarTiles[tile]
-	if at.w == 0 {
-		if a.avatarTiles == nil {
-			a.avatarTiles = make(map[avatarTile]box)
-		}
-		w, h := src.Rect.Dx(), src.Rect.Dy()
-		dst := image.NewNRGBA(image.Rect(0, 0, max(1, w*size/max(w, h)), max(1, h*size/max(w, h))))
-		draw.ApproxBiLinear.Scale(dst, dst.Bounds(), src, src.Bounds(), draw.Src, nil)
-		at = a.cacheRGBA(dst)
-		a.avatarTiles[tile] = at
+	if a.avatarTiles == nil {
+		a.avatarTiles = make(map[avatarTile]box)
 	}
-	a.emit(a.drawX(b.x+b.w/2)-at.w/2, a.drawY(b.y+b.h/2)-at.h/2, at.w, at.h, at.x, at.y, a.fg)
+	end := tiles[len(tiles)-1].Rect.Max
+	left, top := a.drawX(b.x+b.w/2)-end.X/2, a.drawY(b.y+b.h/2)-end.Y/2
+	for _, img := range tiles {
+		tile := avatarTile{img, key.size}
+		at := a.avatarTiles[tile]
+		if at.w == 0 {
+			at = a.cacheRGBA(img)
+			a.avatarTiles[tile] = at
+		}
+		// Submit before the next strip can fill and reset the atlas.
+		a.emit(left+img.Rect.Min.X, top, at.w, at.h, at.x, at.y, a.fg)
+	}
 }

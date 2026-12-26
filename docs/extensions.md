@@ -14,7 +14,7 @@ Open **Settings → Extensions** or choose **Extensions: Manage** in the palette
 
 Quack reads its local index when you open Extensions and refreshes it in the background. **Reload** refreshes it again. Search and previously loaded images work offline, even if a refresh fails. An offline index can be out of date. **Clear caches** in Project tools removes cached indexes and images.
 
-**Registries** lists sources and their availability. Add up to eight HTTPS index URLs, including registries reachable on a private network. Use direct URLs without credentials, redirects, escapes, queries or fragments. They are saved in the `Registries` array in `extensions.json` beside `settings.json`. The [official registry](https://github.com/QuackEditor/extensions) comes first, followed by custom registries in the order added. For duplicate IDs the first entry wins. An explicit delisting reserves the ID against lower priority sources. Choose **Remove** next to a custom URL to stop using it.
+**Registries** lists sources and their availability. Add up to eight HTTPS index URLs, including registries reachable on a private network. Use direct URLs without credentials, redirects, escapes, queries or fragments. They are saved in the `Registries` array in `extensions.json` beside `settings.json`. The [official registry](https://quackeditor.com/extensions/registry.json) comes first, followed by custom registries in the order added. For duplicate IDs the first entry wins. An explicit delisting reserves the ID against lower priority sources. Choose **Remove** next to a custom URL to stop using it.
 
 The source tells you which registry listed the extension. Anyone can submit an extension to the official registry. **A listing does not guarantee safety.** Review the publisher, code and permissions. A Git URL or folder that doesn't match a listing is unlisted.
 
@@ -22,7 +22,7 @@ The source tells you which registry listed the extension. Anyone can submit an e
 
 [Browse the directory](https://quackeditor.com/extensions/) on any device. On desktop, **Install in Quack** opens a link such as `quack://extensions/install?url=https%3A%2F%2Fgithub.com%2FQuackEditor%2Fquack-ext-issues.git`. The directory includes the ID, version and full commit. Quack asks before downloading, then checks the manifest and asks before installing. If no local project is open, choose one first. Phones and tablets show a preview with no installation controls.
 
-The packaged Linux and BSD desktop entry registers the scheme. For a local binary, use `quack -install-desktop`. The macOS application bundle declares it. On Windows run `quack.exe -install-protocol` once for the current user. If your desktop doesn't handle links, copy the Git URL and use the command below.
+The packaged Linux and BSD desktop entry registers the scheme. For a local binary, use `quack -install-desktop`. The macOS application bundle declares it. On Windows run `quack.exe -install-protocol` once for the current user. If your desktop doesn’t handle links, expand **Install from Git** on the extension page, copy the Git URL and use the command below.
 
 ### From Git or a folder
 

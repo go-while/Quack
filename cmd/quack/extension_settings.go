@@ -149,6 +149,11 @@ func (a *app) extensionProblem(problem string, c settingsColumn) []string {
 	return a.wrapExtension(&a.small, extensionText(problem, 1000), c.w-24)
 }
 
+func (a *app) extensionActionButton(b box, id setting, icon symbol, label string, kind actionKind) {
+	fg := a.actionFace(b, actionRadius, kind, a.control(id, b), a.settings.pressed == id)
+	a.iconLabel(b, icon, a.fitName(&a.ui, label, b.w-36), fg)
+}
+
 func (a *app) extensionsHeight(c settingsColumn) int {
 	x := &a.extensions
 	h := c.extensionsTop() + a.extensionTabsHeight()
@@ -181,15 +186,15 @@ func (a *app) extensionSettings(c settingsColumn) {
 		note = "Not available in SSH projects"
 	}
 	a.note(c.x, c.y+34, note, a.dim)
-	w := min(130, (c.w-2*c.gap())/3)
-	step := w + c.gap()
-	install := box{c.x + c.w - w, c.y + c.extensionsTop() - extensionsTop, w, 38}
-	load, reload := install, install
-	load.x -= step
-	reload.x -= 2 * step
-	a.actionButton(install, "Install from Git", plainAction, a.control(installSetting, install), s.pressed == installSetting)
-	a.actionButton(reload, "Reload", plainAction, a.control(reloadSetting, reload), s.pressed == reloadSetting)
-	a.actionButton(load, "Load folder", plainAction, a.control(loadFolderSetting, load), s.pressed == loadFolderSetting)
+	// Give the longest label the space saved by the short Reload label.
+	w := min(134, (c.w-2*c.gap())/3)
+	y := c.y + c.extensionsTop() - extensionsTop
+	install := box{c.x + c.w - w - 24, y, w + 24, 38}
+	load := box{install.x - c.gap() - w, y, w, 38}
+	reload := box{load.x - c.gap() - (w - 24), y, w - 24, 38}
+	a.extensionActionButton(install, installSetting, iconBranch, "Install from Git", plainAction)
+	a.extensionActionButton(reload, reloadSetting, iconReset, "Reload", plainAction)
+	a.extensionActionButton(load, loadFolderSetting, iconFolderOpen, "Load folder", plainAction)
 	c.y += c.extensionsTop()
 	a.drawExtensionTabs(c)
 	c.y += a.extensionTabsHeight()

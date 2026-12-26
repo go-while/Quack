@@ -253,12 +253,7 @@ func (a *app) listingButton(e listing, id setting, b box) {
 		a.noteRight(b.x+b.w, b.y+b.h/2+5, label, a.dim)
 		return
 	}
-	a.listingActionButton(b, id, iconDownload, label, primaryAction)
-}
-
-func (a *app) listingActionButton(b box, id setting, icon symbol, label string, kind actionKind) {
-	fg := a.actionFace(b, actionRadius, kind, a.control(id, b), a.settings.pressed == id)
-	a.iconLabel(b, icon, label, fg)
+	a.extensionActionButton(b, id, iconDownload, label, primaryAction)
 }
 
 func (a *app) discoveryHeight(c settingsColumn) int {
@@ -352,7 +347,7 @@ func (a *app) listingDetails(c settingsColumn, paint bool) int {
 			a.listingButton(e, installDetail, b)
 			b.y += 40
 		}
-		a.listingActionButton(b, backListing, iconBack, "Back", plainAction)
+		a.extensionActionButton(b, backListing, iconBack, "Back", plainAction)
 	}
 	if !ok {
 		if paint {

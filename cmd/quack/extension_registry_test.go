@@ -5,6 +5,8 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"image"
+	"image/color"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -87,6 +89,34 @@ func TestRegistryCache(t *testing.T) {
 	a.typed(" nonsense")
 	if len(a.matchingListings()) != 0 {
 		t.Fatal("ignored search text")
+	}
+}
+
+func TestRegistryOfficialCacheMigration(t *testing.T) {
+	isolatedAvatarCache(t)
+	const previous = "https://quackeditor.github.io/extensions/registry.json"
+	const current = "https://quackeditor.com/extensions/registry.json"
+	if got := registryURLs(nil); !slices.Equal(got, []string{current}) {
+		t.Fatal(got)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel() // offline, no network refresh
+	for i, url := range []string{previous, current} {
+		e := pondListing()
+		e.Version = fmt.Sprintf("1.0.%d", i)
+		b, err := json.Marshal(registry.Index{Format: 1, Extensions: []registry.Entry{e}})
+		must(t, err)
+		cacheData(context.Background(), url, b)
+		results := make(chan registryResult, 2)
+		readRegistry(ctx, current, results)
+		select {
+		case got := <-results:
+			if !got.cached || got.url != current || got.index.Extensions[0].Version != e.Version {
+				t.Fatal("wrong cached listing", got)
+			}
+		default:
+			t.Fatal("missing offline listing")
+		}
 	}
 }
 
@@ -286,12 +316,39 @@ func TestRegistryDetailActions(t *testing.T) {
 	}
 }
 
+func TestRegistryScreenshotDPI(t *testing.T) {
+	src := image.NewNRGBA(image.Rect(0, 0, 1100, 810))
+	for y := 0; y < 810; y++ {
+		for x := 0; x < 1100; x++ {
+			src.SetNRGBA(x, y, color.NRGBA{R: byte(x / 5), A: 255})
+		}
+	}
+	for _, dpi := range []scale{1, 2, 4} {
+		tiles := extensionTiles(src, dpi.px(220))
+		x := 0
+		for _, tile := range tiles {
+			if tile.Rect.Min.X != x || tile.Rect.Dy() != dpi.px(162) || tile.Stride > 1024 || tile.Stride != 4*tile.Rect.Dx() {
+				t.Fatalf("scale %v: invalid strip %v, stride %d", dpi, tile.Rect, tile.Stride)
+			}
+			for ; x < tile.Rect.Max.X; x++ {
+				got := int(tile.NRGBAAt(x, 0).R)
+				if want := int(float64(x) / float64(dpi)); got < want-1 || got > want+1 {
+					t.Fatalf("scale %v: column %d has red %d, want %d", dpi, x, got, want)
+				}
+			}
+		}
+		if x != dpi.px(220) {
+			t.Fatalf("scale %v: screenshot width %d", dpi, x)
+		}
+	}
+}
+
 func TestRegistryLocalIcon(t *testing.T) {
 	dir := t.TempDir()
 	must(t, os.Mkdir(filepath.Join(dir, "assets"), 0700))
 	icon := avatarFixture(t)
 	must(t, os.WriteFile(filepath.Join(dir, "assets", "icon.png"), icon, 0600))
-	if img := readExtensionIcon(dir, "assets/icon.png"); img == nil || img.Rect.Dx() != 10 {
+	if img := readExtensionIcon(dir, "assets/icon.png"); img == nil || img.Bounds().Dx() != 10 {
 		t.Fatal("local extension icon missing")
 	}
 	outside := filepath.Join(t.TempDir(), "outside.png")
