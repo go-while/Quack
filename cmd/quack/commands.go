@@ -150,6 +150,7 @@ const (
 	manageExtensions
 	reloadExtensions
 	cancelExtensions
+	changePrograms
 )
 
 type modifiers uint8

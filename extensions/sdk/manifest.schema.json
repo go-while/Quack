@@ -46,6 +46,20 @@
         "hosts": { "type": "array", "items": { "type": "string", "pattern": "^[a-z0-9.-]+$" }, "description": "Exact host names for https requests." },
         "git": { "enum": ["read", "checkout"], "description": "read gives the names of branches and remotes. checkout can also fetch and switch branches and show the push review." },
         "commands": { "type": "array", "uniqueItems": true, "items": { "enum": ["addCursorAbove", "addCursorBelow", "deleteLine", "duplicateLineDown", "duplicateLineUp", "expandSelection", "find", "findInProject", "findNext", "findPrevious", "goBack", "goForward", "goToLastEdit", "goToLine", "goToMatchingBracket", "goToSymbol", "indentWithSpaces", "indentWithTabs", "insertLineAbove", "insertLineBelow", "joinLines", "lastTab", "lowercase", "moveLineDown", "moveLineUp", "newTab", "nextChangedFile", "nextGitChange", "nextTab", "previousChangedFile", "previousGitChange", "previousTab", "quickOpen", "redo", "reopenTab", "replace", "revealFile", "save", "saveAll", "selectAll", "selectAllOccurrences", "selectBrackets", "selectLine", "selectNextOccurrence", "shrinkSelection", "sortLinesAscending", "sortLinesDescending", "splitSelection", "switchTest", "toggleBranchPanel", "toggleComment", "toggleFileBlame", "toggleGitView", "toggleLineBlame", "toggleProblems", "toggleWordWrap", "trimWhitespace", "undo", "uppercase"] }, "description": "Commands of Quack for ctx.run. The user sees their names." },
+        "programs": {
+          "type": "object",
+          "maxProperties": 10,
+          "description": "Programs for ctx.exec, each as a list with the program and its arguments. The user sees all of it. Use a name on PATH, or ./name for a file in the project. There is no shell. At most 300 bytes each.",
+          "propertyNames": { "pattern": "^[a-z][a-zA-Z0-9-]*$" },
+          "additionalProperties": { "type": "array", "minItems": 1, "items": { "type": "string" } }
+        },
+        "customPrograms": {
+          "type": "object",
+          "maxProperties": 10,
+          "description": "Programs for ctx.exec that the user types in once for each project, such as a build command. The value is a title for the field.",
+          "propertyNames": { "pattern": "^[a-z][a-zA-Z0-9-]*$" },
+          "additionalProperties": { "type": "string", "minLength": 1, "maxLength": 40 }
+        },
         "accounts": {
           "type": "object",
           "maxProperties": 10,

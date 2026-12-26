@@ -170,10 +170,61 @@ declare module "quack" {
     run(command: QuackCommand): Promise<void>
 
     /**
+     * Runs a program in the project's folder and waits until it ends. Declare
+     * it under `"programs"` in permissions, where the user approves the exact
+     * command, or under `"customPrograms"`, for which the user types one. You
+     * can't pass arguments, and there is no shell or input.
+     *
+     * It waits for saves in progress first. The user can go on typing. Running
+     * the same program again stops the earlier one, whose call fails with
+     * "Cancelled". It also stops with `ctx.signal`, when the command ends, and
+     * after 10 minutes. At most 4 run at once.
+     * @throws QuackError "PermissionDenied", "NotFound" if it isn't installed,
+     * "Cancelled", "Busy", or "Failed" if a save failed or it took too long. A
+     * program that reports errors doesn't throw, so check `code`.
+     * @example
+     * // "programs": { "check": ["npx", "--no-install", "tsc", "--noEmit", "--pretty", "false"] }
+     * const { code, output } = await ctx.exec("check")
+     */
+    exec(program: string): Promise<ExecResult>
+
+    /**
+     * Shows problems in the Problems panel and opens it, without taking the
+     * focus. The user can click one to go there. The list replaces what this
+     * extension published before, so pass an empty one when all is well. It
+     * leaves the problems of language servers alone, and keeps the first 2,000.
+     * @example
+     * await ctx.publishProblems([{ path: "src/a.ts", position: { line: 2, character: 4 }, message: "Missing name" }])
+     */
+    publishProblems(problems: Iterable<Problem>): Promise<void>
+
+    /**
      * Shows Quack's review of what a push would send. Only the user can push.
      * Needs `"git": "checkout"`. Resolves at once, so end the command after it.
      */
     reviewPush(): Promise<void>
+  }
+
+  export interface ExecResult {
+    /** 0 usually means success. -1 if a signal ended the program. */
+    readonly code: number
+    /** What it printed to stdout and stderr, in order, with \n line ends and without colors. */
+    readonly output: string
+    /** Whether the output was over 1 MiB. Only its start is here. */
+    readonly truncated: boolean
+  }
+
+  export interface Problem {
+    /** Relative to the project, or absolute. A file outside of the project is listed but can't be opened. */
+    readonly path: string
+    /** Counts from 0, while most compilers count from 1. */
+    readonly position: Position
+    /** "error" by default. */
+    readonly severity?: "error" | "warning"
+    /** At most 1,000 characters. */
+    readonly message: string
+    /** Such as "TS2322". */
+    readonly code?: string
   }
 
   /** The commands that `ctx.run` accepts. */
@@ -467,7 +518,7 @@ declare module "quack" {
 
 /** Only in *.test.ts, run by `quack-ext test`. */
 declare module "quack/test" {
-  import type { GitStatus, Json, Login, Position, QuackCommand, Range, ViewItem } from "quack"
+  import type { ExecResult, GitStatus, Json, Login, Position, Problem, QuackCommand, Range, ViewItem } from "quack"
 
   /** Adds a test. Each one gets a new extension and an empty fake editor. */
   export function test(name: string, run: () => void | Promise<void>): void
@@ -505,6 +556,12 @@ declare module "quack/test" {
     text(path: string): string
     /** The selections of an open document, with the main one first. */
     selections(path: string): readonly Range[]
+    /** Sets what `ctx.exec` returns for a program, with code 0 and no output by default. Undefined closes the field in which the user types the command. */
+    setProgram(name: string, result: Partial<ExecResult> | undefined): void
+    /** The programs that `ctx.exec` was asked to run, in order. */
+    readonly executed: readonly string[]
+    /** What the extension has published last. */
+    readonly problems: readonly Problem[]
     /** What `ctx.run` ran, in order. The fake editor only records it. */
     readonly ran: readonly QuackCommand[]
     /** Adds a file for `project.readFile`. */

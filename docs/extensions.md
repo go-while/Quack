@@ -112,11 +112,34 @@ Quack asks for the items when the user opens the view, expands an item or refres
 | `"git": "read"` | Read the names of branches and remotes |
 | `"git": "checkout"` | Also fetch a ref into a local branch, switch to it and show the push review |
 | `"commands": ["save", "undo"]` | Run these commands of Quack with `ctx.run` |
+| `"programs": { "check": ["make", "check"] }` | Run this program, with exactly these arguments, with `ctx.exec` |
+| `"customPrograms": { "build": "Build command" }` | Run a command that the user types in for each project |
 | `"accounts": { … }` | Use the user's login for a service |
 
 A command can also work with the editor. `ctx.select` sets the selection, or several of them, and `ctx.run` runs one of Quack's own commands, such as `save` or `toggleWordWrap`. The [types](../extensions/sdk/quack.d.ts) list all of them. Commands that delete or discard something, use the clipboard, push or quit aren't available. Both only work in a command that the user started, while the user is still in the same place.
 
+### Run a program
+
+```ts
+const { code, output } = await ctx.exec("check")
+await ctx.publishProblems(parse(output))
+```
+
+`ctx.exec` runs a program in the project's folder and returns its exit code and output. `ctx.publishProblems` lists errors in the Problems panel, where a click goes to the place. Each list replaces the extension's last one. Problems of language servers stay. See the [TypeScript Check](../extensions/examples/typescript-check/src/main.ts) and [Build](../extensions/examples/build/src/main.ts) examples.
+
+- The extension chooses a program by name and can't change its arguments. The user sees the whole command, and Quack asks again if it changes.
+- With `customPrograms`, Quack asks for the command the first time and shows what will run. It keeps the command for the project outside of the project's folder, and the extension can't read or change it. **Extensions: Change Project Commands** changes or forgets it.
+- There is no shell, so `&&`, `|`, `*` and `$NAME` don't work. Put those in a script. Quotes work as usual.
+- Saves in progress finish first. Editing never waits for a program.
+- A program stops after 10 minutes, with **Extensions: Cancel Running Commands**, when the project closes or when the command ends. So does everything that it has started, except for daemons that detach themselves, such as Gradle's.
+
+> A program runs with your full access to the computer, like in a terminal. A command such as `npm run build` runs whatever the project says, so allow it only in projects that you trust.
+
+### Shortcuts
+
 A `shortcut` is only a suggestion. It needs Ctrl, Alt or a function key, and can have a second stroke, such as `Ctrl+Alt+K S`. Quack's own keys, the user's choices and extensions that come earlier go first.
+
+### Accounts
 
 An account describes a service, so that Quack can sign in without knowing it:
 

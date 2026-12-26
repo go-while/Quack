@@ -221,6 +221,28 @@ function context(id, signal) {
       if (denied) throw new QuackError(denied.code, denied.message)
       await own("quack.run", { command })
     },
+    async exec(program) {
+      const denied = native.program(String(program))
+      if (denied) throw new QuackError(denied.code, denied.message)
+      const r = await own("quack.exec", { program })
+      if (!r) throw new QuackError("Cancelled", "The user didn't enter a command")
+      return r
+    },
+    async publishProblems(problems) {
+      const list = []
+      for (const v of problems) {
+        if (list.length === 2000) break
+        need(v && typeof v.path === "string" && v.path !== "", "Every problem needs a path")
+        const { line, character } = v.position || {}
+        need(Number.isInteger(line) && line >= 0 && Number.isInteger(character) && character >= 0, "Every problem needs a position, with line and character from 0")
+        need(v.severity === undefined || v.severity === "error" || v.severity === "warning", 'severity must be "error" or "warning"')
+        list.push({
+          path: v.path, position: { line, character }, severity: v.severity || "error",
+          message: String(v.message).slice(0, 1000), code: v.code === undefined ? "" : String(v.code).slice(0, 40),
+        })
+      }
+      await own("problems.publish", { problems: list })
+    },
     async reviewPush() { await own("git.reviewPush", {}) },
   }
 }

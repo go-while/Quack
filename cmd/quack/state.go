@@ -594,6 +594,7 @@ type session struct {
 	OldFontBase int               `json:"FontBase,omitempty"`
 	TrustLSP    bool              `json:",omitempty"`
 	Extensions  map[string]string `json:",omitempty"` // approved permissions by ID
+	Programs    map[string]string `json:",omitempty"` // that the user typed in, by extension and name
 	World       *world            `json:",omitempty"`
 	problems    projectProblems
 	capture     func() *world

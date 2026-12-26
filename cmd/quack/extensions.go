@@ -101,6 +101,7 @@ type extensionStore struct {
 	serial     uint64 // of documents, for revisions
 	next       uint64 // call to the host
 	runs       map[uint64]*extensionRun
+	programs   programSet
 	loads      map[uint64]viewLoad
 	view       *extensionView
 	page       *extensionPage
@@ -379,7 +380,10 @@ func (c *extensionClient) handle(m extbridge.Message) func(*app) {
 			a.finishExtension(m.ID, m.Error)
 		}
 	case extbridge.Cancel:
-		return func(a *app) { a.cancelAsk(m.ID) }
+		return func(a *app) {
+			a.cancelAsk(m.ID)
+			a.extensions.programs.stop(func(p *extensionProgram) bool { return p.call == m.ID })
+		}
 	case extbridge.Call:
 	default:
 		return nil
@@ -512,6 +516,24 @@ func (c *extensionClient) handle(m extbridge.Message) func(*app) {
 				c.reply(m.ID, nil, a.runForExtension(r, q.Command))
 			}
 		}
+	case "quack.exec":
+		var q extbridge.Exec
+		if err := parse(&q); err != nil {
+			return refuse(err)
+		}
+		return func(a *app) { c.execFor(a, m, q) }
+	case "problems.publish":
+		var q extbridge.PublishProblems
+		if err := parse(&q); err != nil {
+			return refuse(err)
+		}
+		if len(q.Problems) > extbridge.MaxProblems {
+			return refuse(extbridge.Errorf(extbridge.TooLarge, "There can be at most 2,000 problems"))
+		}
+		for i, v := range q.Problems {
+			q.Problems[i].Message, q.Problems[i].Code = extensionText(v.Message, 1000), extensionText(v.Code, 40)
+		}
+		return func(a *app) { c.publishFor(a, m, q) }
 	case "documents.select":
 		var q extbridge.Select
 		if err := parse(&q); err != nil {
@@ -972,6 +994,9 @@ func (a *app) extensionPalette() (list []command) {
 	if len(a.extensions.runs) > 0 || a.extensions.stopFetch != nil {
 		list = append(list, command{name: "Extensions: Cancel Running Commands", id: cancelExtensions})
 	}
+	if len(a.Programs) > 0 {
+		list = append(list, command{name: "Extensions: Change Project Commands", id: changePrograms})
+	}
 	return list
 }
 
@@ -989,12 +1014,15 @@ func (a *app) runExtensionCommand(c command) bool {
 		a.askExtensionAddress()
 	case finishInstall:
 		a.askInstall()
+	case changePrograms:
+		a.changePrograms()
 	case reloadExtensions:
 		a.reloadExtensions()
 	case cancelExtensions:
 		if stop := a.extensions.stopFetch; stop != nil {
 			stop(errPackageCancelled)
 		}
+		a.extensions.programs.stop(nil)
 		for id := range a.extensions.runs {
 			if !a.extensions.client.send(extbridge.Message{ID: id, Kind: extbridge.Cancel}) {
 				a.stopExtensions() // it no longer reads
@@ -1147,7 +1175,7 @@ func saveExtensionConfig(change func(*extensionConfig) error) error {
 	}, nil)
 }
 
-const extensionBasics = "Show messages, lists and pages, and open files when you use it"
+const extensionBasics = "Show messages, lists, problems and pages, and open files when you use it"
 
 // Ask once in each project, and again when the extension wants more.
 func (a *app) startExtension(c extensionCommand) {
@@ -1222,6 +1250,7 @@ func (a *app) finishExtension(id uint64, err *extbridge.Error) {
 		return
 	}
 	delete(a.extensions.runs, id)
+	a.extensions.programs.stop(func(p *extensionProgram) bool { return p.run == r }) // nothing waits for them
 	if err == nil || err.Code == extbridge.Cancelled {
 		return
 	}
@@ -1406,6 +1435,9 @@ func (a *app) extensionsFound() {
 	}
 	if a.remote == nil {
 		a.resolveView(x.installed)
+		if a.session.problems.keep(func(id string) bool { return x.byID(id) != nil }) {
+			a.closeEmptyProblems()
+		}
 	}
 	a.paint = true
 }

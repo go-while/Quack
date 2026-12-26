@@ -203,6 +203,12 @@ func (m *machine) native() *goja.Object {
 		}
 		return nil
 	})
+	n.Set("program", func(id string) *goja.Object {
+		if err := m.manifest.Permissions.CheckExec(id); err != nil {
+			return m.reject(err).ToObject(vm)
+		}
+		return nil
+	})
 	n.Set("hostPermitted", func(raw string) string {
 		if _, err := allowedURL(m.manifest, raw); err != nil {
 			return err.Error()

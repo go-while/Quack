@@ -51,7 +51,9 @@ type Permissions struct {
 	Git       string   `json:"git,omitempty"`      // read or checkout
 	Commands  []string `json:"commands,omitempty"` // keys of QuackCommands
 
-	Accounts map[string]Account `json:"accounts,omitempty"`
+	Programs       map[string][]string `json:"programs,omitempty"`       // with their arguments
+	CustomPrograms map[string]string   `json:"customPrograms,omitempty"` // titles, the user types the command
+	Accounts       map[string]Account  `json:"accounts,omitempty"`
 }
 
 // Account describes how to sign in to a service. The host does all of it, so
@@ -175,6 +177,9 @@ func (m *Manifest) validate() error {
 			return fmt.Errorf("permissions.commands: %q is there twice", id)
 		}
 	}
+	if err := m.Permissions.validatePrograms(); err != nil {
+		return err
+	}
 	for id, v := range m.Permissions.Accounts {
 		if err := v.validate(); err != nil {
 			return fmt.Errorf("permissions.accounts.%s.%w", id, err)
@@ -256,6 +261,7 @@ func (p Permissions) Describe() (list []string) {
 		}
 		list = append(list, "Run commands of Quack: "+strings.Join(names, ", "))
 	}
+	list = append(list, p.describePrograms()...)
 	// One line for each site. Signing in asks which login to use, so
 	// commands have their own lines.
 	sites, commands, fromGit := []string{}, []string{}, false

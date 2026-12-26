@@ -9,7 +9,7 @@ let api, state
 const fresh = () => ({
   active: undefined, documents: new Map(), files: new Map(), routes: [], requests: [], answers: [],
   notices: [], opened: [], pages: [], refreshed: [], status: null, view: undefined, storage: new Map(),
-  git: undefined, accounts: new Map(), links: [], checkouts: [], pushReviews: 0, ran: [],
+  git: undefined, accounts: new Map(), links: [], checkouts: [], pushReviews: 0, ran: [], programs: new Map(), executed: [], problems: [],
 })
 state = fresh()
 
@@ -75,6 +75,19 @@ const methods = {
     return null
   },
   "quack.run": ({ command }) => { state.ran.push(command); return null },
+  "quack.exec": ({ program }) => {
+    state.executed.push(program)
+    const r = state.programs.get(program)
+    if (r === undefined) throw new Error(`The test has no result for the program "${program}". Add one with editor.setProgram().`)
+    return r === null ? null : { code: r.code || 0, output: r.output || "", truncated: !!r.truncated }
+  },
+  "problems.publish": ({ problems }) => {
+    state.problems = problems.map(v => {
+      const { code, ...rest } = v
+      return code === "" ? rest : v
+    })
+    return null
+  },
   "project.readFile": ({ path }) => state.files.has(path) ? state.files.get(path) : reject("NotFound", `There is no file ${path}`),
   "project.open": ({ path, position }) => { state.opened.push(position ? { path, position } : { path }); return null },
   "http.fetch": async r => {
@@ -146,6 +159,9 @@ const editor = {
   signIn(account, login) { state.accounts.set(account, login) },
   get links() { return state.links },
   get checkouts() { return state.checkouts },
+  setProgram(name, result) { state.programs.set(name, result === undefined ? null : result) },
+  get executed() { return state.executed },
+  get problems() { return state.problems },
   get ran() { return state.ran },
   get pushReviews() { return state.pushReviews },
   get requests() { return state.requests },

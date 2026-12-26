@@ -156,6 +156,7 @@ func (a *app) finishSave(wait bool) bool {
 	a.indexGoTypes(true)
 	a.git.requested = true
 	failures := batch.failures
+	a.extensions.programs.saved(len(failures) == 0)
 	a.scheduleSearch()
 	if len(failures) != 0 {
 		a.notify(iconWarning, strings.Join(failures, " · "))
