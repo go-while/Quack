@@ -124,7 +124,7 @@ func (p *painter) iconMask(id symbol) *image.Alpha {
 	center := float64(size / 2)
 	switch id {
 	case iconBranch, iconGitDiff, iconPencil, iconFile, iconWrap, iconMaximize, iconMinimize, iconRestore, iconCollapseAll, iconExternal, iconNewFile, iconNewFolder, iconFolder, iconFolderOpen, iconDuplicate, iconClipboard, iconTrash, iconSave, iconSaveAll, iconDownload, iconMerge, iconUseBoth, iconCheckout, iconCompare, iconRebase,
-		iconCommit, iconStash, iconRemote, iconUpload, iconChecked, iconUnchecked, iconPalette, iconEditor, iconMouse, iconWrench, iconExtension:
+		iconCommit, iconStash, iconRemote, iconUpload, iconChecked, iconUnchecked, iconPalette, iconEditor, iconMouse, iconWrench:
 		// Align the edges of straight strokes to whole device pixels.
 		pen = math.Max(1, math.Round(1.15*s))
 		center += math.Mod(pen, 2) / 2
@@ -368,14 +368,21 @@ func (p *painter) iconMask(id symbol) *image.Alpha {
 		})
 		stroke(0, -4, 0, -1)
 	case iconExtension:
-		// A puzzle piece with knobs above and at the right.
-		side := math.Round(5*s) - s
+		// A diagonal puzzle piece. Round the joins where the tabs and
+		// sockets meet the sides, in units of the tab radius.
+		r := 1.82 * s
+		join := func(a, b float64) float64 {
+			const corner = .4
+			return max(corner, min(a, b)) - math.Hypot(max(0, corner-a), max(0, corner-b))
+		}
 		cover(func(x, y float64) float64 {
-			x, y = x-center, y-center
-			dx, dy := math.Abs(x+2*s)-side, math.Abs(y-2*s)-side
-			body := math.Hypot(max(0, dx), max(0, dy)) + min(0, max(dx, dy)) - s
-			knobs := min(math.Hypot(x+2*s, y+4.5*s), math.Hypot(x-4.5*s, y-2*s)) - 2.3*s
-			return math.Abs(min(body, knobs)) - pen/2
+			x, y = (x-center)/r, (y-center)/r
+			along, across := math.Abs(x-y)/math.Sqrt2, math.Abs(x+y)/math.Sqrt2
+			body := math.Hypot(max(0, along-2), max(0, across-2)) - 1
+			tab := math.Hypot(max(0, along-4), across) - 1
+			socket := math.Hypot(along, min(0, across-2)) - 1
+			piece := join(body, tab)
+			return math.Abs(join(-piece, socket))*r - pen/2
 		})
 	case iconWrench:
 		// An open jaw facing up and right, on a rounded handle.
