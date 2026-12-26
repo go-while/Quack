@@ -100,7 +100,7 @@ func TestServerIndicator(t *testing.T) {
 		t.Fatal("showed a Go server for Python")
 	}
 	a.current().Name = "a.go"
-	c.helperError("a.go", context.DeadlineExceeded)
+	c.helperError(lspbridge.Request{Name: "a.go"}, context.DeadlineExceeded)
 	a.tickDiagnostics(now)
 	a.list = nil
 	a.drawStatus()

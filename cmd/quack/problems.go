@@ -26,6 +26,7 @@ const (
 // The last report of a file stays until the next one, so the list doesn't blink
 // while a server checks an edit, or go away with an idle server.
 type projectProblems struct {
+	owner            map[string]string                            // the group that reported each of files
 	files            map[string][]lspbridge.Diagnostic            // errors first
 	published        map[string]map[string][]lspbridge.Diagnostic // by extension, then like files
 	muted            bool                                         // leave out files, since servers are off
@@ -96,17 +97,18 @@ func (a *app) closeEmptyProblems() {
 func (p *projectProblems) update(r *lspbridge.ProjectReport) {
 	if p.files == nil {
 		p.files, p.folded = make(map[string][]lspbridge.Diagnostic), make(map[string]bool)
+		p.owner = make(map[string]string)
 	}
 	if r.Reset {
 		for name := range p.files {
-			if _, group := lspbridge.Language(name); group == r.Group {
+			if p.owner[name] == r.Group {
 				delete(p.files, name)
 			}
 		}
 	}
 	for name, items := range r.Files {
 		if items = sortProblems(items); len(items) > 0 {
-			p.files[name] = items
+			p.files[name], p.owner[name] = items, r.Group
 		} else {
 			delete(p.files, name)
 			delete(p.folded, name)
@@ -209,11 +211,11 @@ func (p *projectProblems) layout() {
 }
 
 // Whether problems in this tab depend on it being open.
-func (t *tab) reportsOpen(group string) bool {
+func (a *app) reportsOpen(t *tab, group string) bool {
 	if t.Untitled || t.Binary || t.missing || t.diff != nil || !lspbridge.NeedsOpenFiles(group) {
 		return false
 	}
-	_, g := lspbridge.Language(t.Name)
+	_, g := a.language(t.Name)
 	return g == group
 }
 
@@ -223,7 +225,7 @@ func (a *app) dropClosedProblems() {
 	p, open, same := &a.session.problems, 0, true
 	each := func(visit func(string)) {
 		for _, t := range a.Tabs {
-			if _, group := lspbridge.Language(t.Name); t.reportsOpen(group) {
+			if _, group := a.language(t.Name); a.reportsOpen(t, group) {
 				visit(t.Name)
 			}
 		}

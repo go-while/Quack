@@ -91,6 +91,14 @@ func (s *server) initialize(ctx context.Context) error {
 	if filepath.Base(s.cmd.Args[0]) == "gopls" {
 		params["initializationOptions"] = map[string]bool{"semanticTokens": true}
 	}
+	if s.config != nil {
+		if s.config.Options != nil {
+			params["initializationOptions"] = s.config.Options
+		}
+		if s.config.Settings != nil {
+			params["capabilities"].(map[string]any)["workspace"].(map[string]any)["configuration"] = true
+		}
+	}
 	result, err := s.call(ctx, "initialize", params)
 	if err != nil {
 		return err
@@ -131,7 +139,11 @@ func (s *server) initialize(ctx context.Context) error {
 	}
 	s.provider = init.Capabilities.DiagnosticProvider
 	s.tokens.provider = parseTokenProvider(init.Capabilities.SemanticTokensProvider, init.ServerInfo.Name)
-	return s.notify("initialized", struct{}{})
+	if err := s.notify("initialized", struct{}{}); err != nil || s.config == nil || s.config.Settings == nil {
+		return err
+	}
+	// Some servers ask for their settings, others wait until they get them.
+	return s.notify("workspace/didChangeConfiguration", map[string]any{"settings": s.config.Settings})
 }
 
 const maxOpenBytes = 32 << 20
@@ -144,10 +156,10 @@ type openDraft struct {
 // Close overlays when their tabs are saved or closed. A rename can refer
 // to several open, unsaved files, so they must share a server snapshot.
 func (s *server) syncWorkspace(root string, q lspbridge.Request) error {
-	_, group := lspbridge.Language(q.Name)
+	_, group := q.Server.Language(q.Name)
 	drafts := map[string]openDraft{}
 	for name, text := range q.Drafts {
-		_, g := lspbridge.Language(name)
+		_, g := q.Server.Language(name)
 		if !filepath.IsLocal(name) || g != group || len(text) > lspbridge.MaxDocument {
 			return errors.New("invalid related draft")
 		}
@@ -176,7 +188,7 @@ func (s *server) syncWorkspace(root string, q lspbridge.Request) error {
 		}
 	}
 	for uri, d := range drafts {
-		lang, _ := lspbridge.Language(localFile(root, uri))
+		lang, _ := q.Server.Language(localFile(root, uri))
 		if err := s.syncDraft(uri, lang, d.text); err != nil {
 			return err
 		}
@@ -201,7 +213,7 @@ func (s *server) openClean(root, group string, q lspbridge.Request, drafts map[s
 		total += len(d.text)
 	}
 	for _, name := range q.Open {
-		if _, g := lspbridge.Language(name); g != group || !filepath.IsLocal(name) {
+		if _, g := q.Server.Language(name); g != group || !filepath.IsLocal(name) {
 			continue
 		}
 		path := filepath.Join(root, name)
@@ -320,7 +332,7 @@ func (s *server) renameEdits(ctx context.Context, root string, params any, resul
 			if err != nil || len(data) > lspbridge.MaxDocument {
 				return nil, errors.New("cannot rename in " + name)
 			}
-			lang, _ := lspbridge.Language(name)
+			lang, _ := s.config.Language(name)
 			if err := s.syncDraft(uri, lang, strings.TrimPrefix(string(data), "\ufeff")); err != nil {
 				return nil, err
 			}

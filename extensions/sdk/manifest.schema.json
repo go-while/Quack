@@ -3,7 +3,10 @@
   "title": "quack.json",
   "type": "object",
   "additionalProperties": false,
-  "required": ["id", "name", "version", "api", "main"],
+  "required": ["id", "name", "version", "api"],
+  "if": { "required": ["main"] },
+  "then": { "anyOf": [{ "required": ["commands"] }, { "required": ["views"] }] },
+  "else": { "required": ["languageServers"], "not": { "anyOf": [{ "required": ["commands"] }, { "required": ["views"] }] } },
   "properties": {
     "$schema": { "type": "string" },
     "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)+$", "maxLength": 64, "description": "publisher.name, in lowercase. Settings and storage belong to it, so don't change it." },
@@ -11,7 +14,7 @@
     "version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
     "description": { "type": "string" },
     "api": { "const": 1 },
-    "main": { "type": "string", "pattern": "\\.ts$", "description": "The file that exports activate." },
+    "main": { "type": "string", "pattern": "\\.ts$", "description": "The file that exports activate. Leave it out if the extension only adds language servers." },
     "commands": {
       "type": "object",
       "maxProperties": 100,
@@ -35,6 +38,32 @@
         "properties": { "title": { "type": "string", "minLength": 1, "maxLength": 40, "description": "Shown above the list in the sidebar, and in the command palette." },
           "shortcut": { "type": "string", "pattern": "^(((Ctrl\\+(Alt\\+)?|Alt\\+)(Shift\\+)?[A-Z0-9]|(Ctrl\\+)?(Alt\\+)?(Shift\\+)?F([1-9]|1[0-2]))( (Ctrl\\+)?(Alt\\+)?(Shift\\+)?[A-Z0-9])?)?$", "description": "A suggestion such as Ctrl+Alt+K or Ctrl+Alt+K S. It works only while nothing else has it, and the user can change it in Settings." },
           "refreshOnFocus": { "type": "boolean", "description": "Ask for the items again when the window gets the focus, at most once a minute." } }
+      }
+    },
+    "languageServers": {
+      "type": "object",
+      "maxProperties": 10,
+      "description": "Language servers for files that Quack has none for. They need no code. The user installs the server.",
+      "propertyNames": { "pattern": "^[a-z][a-zA-Z0-9-]*$" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["title", "command", "languages"],
+        "properties": {
+          "title": { "type": "string", "minLength": 1, "maxLength": 40, "description": "Shown when the user clicks the language in the status bar." },
+          "command": { "type": "array", "minItems": 1, "items": { "type": "string" }, "description": "The program and its arguments. It must speak LSP over its input and output, which often needs --stdio. Use a name on PATH, or ./name for a file in the project. There is no shell. At most 300 bytes, all of which the user sees." },
+          "languages": {
+            "type": "object",
+            "minProperties": 1,
+            "maxProperties": 20,
+            "description": "Language IDs of LSP with their files, such as { \"zig\": [\".zig\"] }.",
+            "propertyNames": { "pattern": "^[a-z][a-zA-Z0-9+#._-]*$", "maxLength": 40 },
+            "additionalProperties": { "type": "array", "minItems": 1, "maxItems": 50, "items": { "type": "string", "minLength": 1, "maxLength": 60, "pattern": "^(\\.[^A-Z./\\\\\\s]+|[^./\\\\\\s][^/\\\\\\s]*)$" }, "description": "Lowercase extensions such as .zig, or whole file names such as Justfile." }
+          },
+          "projectFiles": { "type": "array", "maxItems": 50, "items": { "type": "string", "minLength": 1, "maxLength": 60, "pattern": "^[^/\\\\*]+$" }, "description": "Names of other files, such as build.zig.zon, whose changes on disk the server hears about." },
+          "initializationOptions": { "type": "object", "description": "Sent to the server when it starts." },
+          "settings": { "type": "object", "description": "Answers to workspace/configuration, by section. Also sent once after the start." }
+        }
       }
     },
     "permissions": {

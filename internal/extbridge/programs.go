@@ -54,6 +54,22 @@ func checkProgram(name string) error {
 	return nil
 }
 
+func checkCommand(args []string) error {
+	if len(args) == 0 {
+		return errors.New("list the program and its arguments")
+	}
+	if err := checkProgram(args[0]); err != nil {
+		return err
+	}
+	if !visible(strings.Join(args, "")) {
+		return errors.New("an argument has a line break or an invisible character")
+	}
+	if len(CommandLine(args)) > maxProgram {
+		return fmt.Errorf("must have at most %d bytes, so that the user can read all of it", maxProgram)
+	}
+	return nil
+}
+
 // Invisible characters could hide a part of the command from the user.
 func visible(s string) bool {
 	return !strings.ContainsFunc(s, func(r rune) bool { return !unicode.IsPrint(r) })
@@ -68,17 +84,8 @@ func (p Permissions) validatePrograms() error {
 		if !commandPattern.MatchString(id) {
 			return errors.New(at + "use letters, digits and dashes, starting with a lowercase letter")
 		}
-		if len(args) == 0 {
-			return errors.New(at + "list the program and its arguments")
-		}
-		if err := checkProgram(args[0]); err != nil {
+		if err := checkCommand(args); err != nil {
 			return errors.New(at + err.Error())
-		}
-		if !visible(strings.Join(args, "")) {
-			return errors.New(at + "an argument has a line break or an invisible character")
-		}
-		if len(CommandLine(args)) > maxProgram {
-			return fmt.Errorf("%smust have at most %d bytes, so that the user can read all of it", at, maxProgram)
 		}
 	}
 	for id, title := range p.CustomPrograms {

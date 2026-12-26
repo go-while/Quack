@@ -1,6 +1,6 @@
 # Extensions
 
-Extensions add commands, sidebar views and pages to Quack. They are written in TypeScript and need no Node.js to build or run. **This is an early version**, and the API can still change.
+Extensions add commands, sidebar views and pages to Quack. They can also add [language servers](#language-servers). They are written in TypeScript and need no Node.js to build or run. **This is an early version**, and the API can still change.
 
 Quack never waits for an extension. It reads their manifests after the first frame and starts one when you run its command or open its view. Opening, editing and saving files don't involve extensions.
 
@@ -134,6 +134,37 @@ await ui.setProblems(parse(output))
 - A program stops after 10 minutes, with **Extensions: Cancel Running Commands**, when the project closes or when the command ends. So does everything that it has started, except for daemons that detach themselves, such as Gradle's.
 
 > A program runs with your full access to the computer, like in a terminal. A command such as `npm run build` runs whatever the project says, so allow it only in projects that you trust.
+
+### Language servers
+
+An extension can add a language server with `quack.json` alone. This is a whole extension:
+
+```json
+{
+  "id": "example.zig",
+  "name": "Zig",
+  "version": "1.0.0",
+  "api": 1,
+  "languageServers": {
+    "zls": {
+      "title": "Zig Language Server",
+      "command": ["zls"],
+      "languages": { "zig": [".zig", ".zon"] },
+      "projectFiles": ["zls.json"]
+    }
+  }
+}
+```
+
+Files of that language then get what the server supports: problems, hover, definitions, references, rename and semantic colors. `languages` maps a [language ID](https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/#textDocumentItem) to extensions or whole file names. The server hears when those files or the `projectFiles` change on disk. `initializationOptions` goes to the server when it starts, and `settings` answers its questions about configuration.
+
+- The user installs the server and turns on [LSP](guide.md#language-servers). The language in the status bar is amber until they click it and allow the extension, which shows the whole command. Quack asks again if anything about the server changes.
+- The server starts when the user opens one of its files, never earlier.
+- Quack's [own language servers](guide.md#language-servers) can't be replaced yet. If two extensions want the same files, the first one gets them. `quack-ext check` and **Settings > Extensions** say so.
+- Syntax colors are part of Quack. For a language that it doesn't know, there are only the colors that the server sends.
+- One server runs at a time, as with Quack's own.
+
+An extension with code can add servers too, beside its commands and views.
 
 ### Shortcuts
 

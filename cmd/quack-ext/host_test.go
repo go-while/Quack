@@ -529,6 +529,25 @@ func TestTemplate(t *testing.T) {
 	}
 }
 
+func TestExtensionWithoutCode(t *testing.T) {
+	dir := t.TempDir()
+	write := func(files string) {
+		must(t, os.WriteFile(filepath.Join(dir, "quack.json"), []byte(`{"id":"a.b","name":"A","version":"1.0.0","api":1,
+			"languageServers":{"x":{"title":"X","command":["xls"],"languages":{"x":[`+files+`]}}}}`), 0o600))
+	}
+	write(`".x"`)
+	if r := check(dir); r.print(io.Discard, false) != 0 {
+		t.Fatal(r.Problems)
+	}
+	if r := runTests(dir); r.print(io.Discard, false) != 0 {
+		t.Fatal(r.Problems)
+	}
+	write(`".x", ".py"`)
+	if r := check(dir); len(r.Problems) != 1 || !strings.Contains(r.Problems[0].Message, ".py") {
+		t.Fatal(r.Problems)
+	}
+}
+
 // A shell in a linked folder says so in PWD.
 func TestLinkedFolder(t *testing.T) {
 	base := t.TempDir()

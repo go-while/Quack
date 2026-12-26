@@ -406,6 +406,8 @@ LSP is off by default. Put `quack-lsp` beside `quack` or on your `PATH`. Install
 | Python | `pyright-langserver --stdio` |
 | C and C++ | `clangd` |
 
+[Extensions](extensions.md#language-servers) can add servers for other languages. Click the language in the status bar to allow one in the project.
+
 For Go, Quack looks for `gopls` on `PATH` first. If your desktop launcher can find `go` but misses `gopls`, Quack also checks Go’s installation directory (`GOBIN` or the first `GOPATH` entry’s `bin` directory).
 
 For TypeScript 7 or later, Quack uses Node.js to run the project's own `node_modules/typescript/bin/tsc --lsp --stdio`. Open the folder containing `node_modules` as the project. Without that local installation, Quack looks for `typescript-language-server` and then `tsc` on `PATH`. The latter needs TypeScript 7 or later. Make sure Node.js and any external servers you use are on the editor's `PATH`, which can differ from your shell's when launched from the desktop.

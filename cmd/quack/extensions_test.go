@@ -93,8 +93,8 @@ func manifestApp(t testing.TB, manifest string) *app {
 	}
 	a.scanExtensions()
 	waitExtensions(t, a, "the scan", func() bool { return a.extensions.scanning == nil })
-	if len(a.extensions.commands) == 0 {
-		t.Fatal("no command", a.notice)
+	if len(a.extensions.installed) == 0 {
+		t.Fatal("no extension", a.notice)
 	}
 	return a
 }

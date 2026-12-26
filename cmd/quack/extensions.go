@@ -60,9 +60,9 @@ type installedExtension struct {
 // extension.
 func (x *installedExtension) grant() string {
 	if x.source.URL == "" {
-		return x.Permissions.Digest()
+		return x.Digest()
 	}
-	return x.Permissions.Digest() + " " + x.source.URL
+	return x.Digest() + " " + x.source.URL
 }
 
 type extensionCommand struct {
@@ -77,6 +77,7 @@ type extensionScan struct {
 	installed []*installedExtension
 	commands  []extensionCommand
 	problems  []string
+	servers   map[string]*extensionServer // by extension or name of the file
 	wraps     map[extensionWrap][]string
 }
 
@@ -96,6 +97,7 @@ type extensionStore struct {
 	chosen     chan func(*app) // while the folder picker is open
 	stopChoice context.CancelFunc
 	pending    *extensionPackage
+	serving    *extensionServer // the last one that quack-lsp was asked for
 	client     *extensionClient
 	crashes    map[string]int
 	serial     uint64 // of documents, for revisions
@@ -944,6 +946,7 @@ func scanExtensions() (s extensionScan) {
 			x.source = v
 		}
 		s.installed = append(s.installed, x)
+		s.addServers(x)
 		add := func(id, title, shortcut string, view bool) {
 			name := m.Name + ": " + title
 			if names[name] {
@@ -1175,8 +1178,6 @@ func saveExtensionConfig(change func(*extensionConfig) error) error {
 	}, nil)
 }
 
-const extensionBasics = "Show messages, lists, problems and pages, and open files when you use it"
-
 // Ask once in each project, and again when the extension wants more.
 func (a *app) startExtension(c extensionCommand) {
 	run := func() {
@@ -1202,9 +1203,8 @@ func (a *app) askExtension(ext *installedExtension, then func()) {
 	a.askMenu(choice(iconWarning, "Allow "+ext.Name+"?", nil), append(list, permissionList(ext)...)...)
 }
 
-func permissionList(ext *installedExtension) []menuAction {
-	list := section("It can", choice(iconRight, extensionBasics, nil))
-	for _, s := range ext.Permissions.Describe() {
+func permissionList(ext *installedExtension) (list []menuAction) {
+	for _, s := range ext.Describe() {
 		list = append(list, section("It can", choice(iconRight, s, nil))...)
 	}
 	return list
@@ -1226,7 +1226,7 @@ func (a *app) callExtension(ext *installedExtension, method string, q extbridge.
 		x.watched = nil
 		go x.client.run(extensionHost)
 	}
-	q.Dir, q.Root, q.Allowed = ext.dir, a.root, ext.Permissions.Digest()
+	q.Dir, q.Root, q.Allowed = ext.dir, a.root, ext.Digest()
 	x.next++
 	if !x.client.send(extbridge.Message{ID: x.next, Kind: extbridge.Call, Extension: ext.ID, Method: method, Data: extbridge.Data(q)}) {
 		return 0, errors.New("The extensions are busy")
@@ -1315,6 +1315,7 @@ func (a *app) pollExtensions(now time.Time) {
 		select {
 		case s := <-x.scanning:
 			x.scanning, x.extensionScan = nil, s
+			a.checkServers()
 			a.extensionsFound()
 			if len(s.problems) > 0 {
 				a.notify(iconWarning, "Extensions · "+extensionText(s.problems[0], 200))

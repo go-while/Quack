@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/QuackEditor/Quack/internal/lspbridge"
 )
 
 type responseError struct {
@@ -71,6 +73,7 @@ type server struct {
 	done           chan struct{}
 	next           int
 	folder         map[string]string
+	config         *lspbridge.Server // from an extension, or nil
 	drafts         map[string]openDraft
 	clean          map[string]diskStamp // drafts read from disk
 	stopPull       context.CancelFunc
@@ -156,9 +159,13 @@ func (s *server) receive(r *bufio.Reader) {
 		reply := map[string]any{"id": msg.ID}
 		switch msg.Method {
 		case "workspace/configuration":
-			var params struct{ Items []json.RawMessage }
+			var params struct{ Items []struct{ Section string } }
 			json.Unmarshal(msg.Params, &params)
-			reply["result"] = make([]any, len(params.Items))
+			result := make([]json.RawMessage, len(params.Items))
+			for i, item := range params.Items {
+				result[i] = s.setting(item.Section)
+			}
+			reply["result"] = result
 		case "workspace/workspaceFolders":
 			reply["result"] = []any{s.folder}
 		case "workspace/diagnostic/refresh":
@@ -176,6 +183,25 @@ func (s *server) receive(r *bufio.Reader) {
 		// first wait for us to read its output.
 		go s.send(reply)
 	}
+}
+
+// setting finds a section such as "yaml.format", or null without one.
+func (s *server) setting(section string) json.RawMessage {
+	if s.config == nil {
+		return nil
+	}
+	v := s.config.Settings
+	for section != "" && v != nil {
+		var object map[string]json.RawMessage
+		json.Unmarshal(v, &object)
+		if exact, ok := object[section]; ok {
+			return exact
+		}
+		var key string
+		key, section, _ = strings.Cut(section, ".")
+		v = object[key]
+	}
+	return v
 }
 
 func (s *server) send(msg map[string]any) error {

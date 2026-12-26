@@ -26,10 +26,12 @@ type Manifest struct {
 	Version     string             `json:"version"`
 	Description string             `json:"description,omitempty"`
 	API         int                `json:"api"`
-	Main        string             `json:"main"`
+	Main        string             `json:"main,omitempty"` // only language servers need no code
 	Commands    map[string]Command `json:"commands,omitempty"`
 	Views       map[string]View    `json:"views,omitempty"`
 	Permissions Permissions        `json:"permissions,omitempty"`
+
+	LanguageServers map[string]LanguageServer `json:"languageServers,omitempty"`
 }
 
 type Command struct {
@@ -125,10 +127,12 @@ func (m *Manifest) validate() error {
 		return fmt.Errorf("version: %q must look like \"1.0.0\"", m.Version)
 	case m.API != API:
 		return fmt.Errorf("api: this version of Quack supports %d, not %d", API, m.API)
-	case !filepath.IsLocal(filepath.FromSlash(m.Main)) || !strings.HasSuffix(m.Main, ".ts"):
+	case m.Main == "" && (len(m.LanguageServers) == 0 || len(m.Commands)+len(m.Views) > 0 || m.Permissions.Digest() != Permissions{}.Digest()):
+		return errors.New("main: name the .ts file with the code. Only an extension that just adds language servers needs none")
+	case m.Main != "" && (!filepath.IsLocal(filepath.FromSlash(m.Main)) || !strings.HasSuffix(m.Main, ".ts")):
 		return fmt.Errorf("main: %q must be a .ts file inside the extension", m.Main)
-	case len(m.Commands)+len(m.Views) == 0:
-		return errors.New("commands: declare a command or a view, since nothing else starts an extension")
+	case m.Main != "" && len(m.Commands)+len(m.Views) == 0:
+		return errors.New("commands: declare a command or a view, since nothing else starts the code of an extension")
 	case len(m.Commands) > 100:
 		return errors.New("commands: at most 100")
 	case len(m.Views) > 20:
@@ -178,6 +182,9 @@ func (m *Manifest) validate() error {
 		}
 	}
 	if err := m.Permissions.validatePrograms(); err != nil {
+		return err
+	}
+	if err := m.validateServers(); err != nil {
 		return err
 	}
 	for id, v := range m.Permissions.Accounts {

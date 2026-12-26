@@ -280,6 +280,9 @@ func writePackage(ctx context.Context, repo, commit, dir string) error {
 
 // Find mistakes before the user agrees to anything.
 func buildPackage(ctx context.Context, p *extensionPackage) error {
+	if p.Main == "" {
+		return nil
+	}
 	_, err := extensionTool(ctx, "bundle", p.files(), p.Main, filepath.Join(p.stage, "test.js"))
 	return err
 }
@@ -454,15 +457,14 @@ func (a *app) askInstall() {
 	info("From", "Version "+p.Version+" · commit "+p.short())
 	if old != nil {
 		info("From", "Now version "+old.Version+" · commit "+old.source.short())
-		had := old.Permissions.Describe()
-		for _, s := range p.Permissions.Describe() {
+		had := old.Describe()
+		for _, s := range p.Describe() {
 			if !slices.Contains(had, s) {
 				info("New: it can", s)
 			}
 		}
 	}
-	info("It can", extensionBasics)
-	for _, s := range p.Permissions.Describe() {
+	for _, s := range p.Describe() {
 		info("It can", s)
 	}
 	for _, id := range slices.Sorted(maps.Keys(p.Commands)) {

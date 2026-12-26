@@ -11,11 +11,11 @@ import (
 )
 
 // Transport errors can happen before the helper ever names a server.
-func (c *lspClient) helperError(file string, err error) {
-	if file == "" || errors.Is(err, context.Canceled) {
+func (c *lspClient) helperError(q lspbridge.Request, err error) {
+	if q.Name == "" || errors.Is(err, context.Canceled) {
 		return
 	}
-	_, group := lspbridge.Language(file)
+	_, group := q.Server.Language(q.Name)
 	status := &lspbridge.ServerStatus{Group: group, Name: "quack-lsp", State: lspbridge.Failed, Reason: err.Error()}
 	if s := c.latest.Load(); s != nil && s.Group == group {
 		status.Name, status.Path, status.Args = s.Name, s.Path, s.Args
@@ -50,7 +50,7 @@ func (a *app) currentServer() *lspbridge.ServerStatus {
 	if a.lsp == nil || a.lsp.status == nil || !a.lspAvailable() || a.doc().root.len() > lspbridge.MaxDocument {
 		return nil
 	}
-	_, group := lspbridge.Language(a.activeName())
+	_, group := a.language(a.activeName())
 	if a.lsp.status.Group != group {
 		return nil
 	}
@@ -141,6 +141,10 @@ func (a *app) serverLayout() serverPopup {
 			reason = "Language servers support files up to " + fileSize(lspbridge.MaxDocument) + "."
 		case a.needsTrust():
 			l.action, reason = "Trust", "Language servers can run code from this project. Only trust projects whose source you trust."
+			if v := a.serverFor(a.activeName()); v != nil && !a.extensionAllowed(v.ext) {
+				l.title, l.action = v.Title, "Allow…"
+				reason = v.ext.Name + " adds this language server. It runs with your full access and can run code from this project."
+			}
 		case !a.lspAvailable():
 			reason = "No language server is configured for this file type."
 		}
@@ -223,7 +227,7 @@ func (a *app) chooseServerAction(id int) {
 	case serverRetry:
 		if a.needsTrust() {
 			a.status.focus = 0
-			a.trustProject()
+			a.trustServer()
 		} else if a.canRetryServer() {
 			a.status.focus = 0
 			a.stopLSP()

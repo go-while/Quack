@@ -270,6 +270,7 @@ func (a *app) disallowExtension(x *installedExtension) {
 	if p := a.extensions.page; p != nil && p.extension == x.ID {
 		a.closePage()
 	}
+	a.checkServers()
 	a.stopExtensions() // it may be running, and the others start again on use
 	a.paint = true
 }

@@ -119,6 +119,12 @@ func check(dir string) *report {
 	if m == nil {
 		return r
 	}
+	for _, text := range m.ServerConflicts() {
+		r.Problems = append(r.Problems, problem{Code: "languageServers", File: extbridge.ManifestName, Line: 1, Column: 1, Message: text, Fix: "Remove it from languages"})
+	}
+	if m.Main == "" {
+		return r
+	}
 	bundle, err := compile(dir, m.Main)
 	if err != nil {
 		r.add("build", err)
@@ -201,7 +207,7 @@ func checkTypes(dir string, r *report) {
 func runTests(dir string) *report {
 	r := new(report)
 	m := readManifest(dir, r)
-	if m == nil {
+	if m == nil || m.Main == "" { // no code to test
 		return r
 	}
 	bundle, err := compile(dir, m.Main)

@@ -284,7 +284,10 @@ func (a *app) drawStatus() {
 	// Keep the language and keyboard together. Server transitions only
 	// change the label's color, never the positions of adjacent controls.
 	if d != nil && !d.binary() && a.comparedFile() == "" {
-		_, language := d.languageFor(a.activeName())
+		kind, language := d.languageFor(a.activeName())
+		if v := a.serverFor(a.activeName()); v != nil && kind == plainCode {
+			language, _ = v.Language(a.activeName())
+		}
 		w := a.width(&a.small, language) + 20
 		right -= w
 		s.language = box{right, top, w, statusHeight}

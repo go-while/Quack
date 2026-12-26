@@ -4,10 +4,9 @@ import (
 	"errors"
 	"io/fs"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
-
-	"github.com/QuackEditor/Quack/internal/lspbridge"
 )
 
 // Servers rely on the editor to tell them about files that change on disk,
@@ -36,7 +35,7 @@ var buildFiles = map[string]string{
 	"tsconfig.json": "typescript", "jsconfig.json": "typescript", "package.json": "typescript",
 }
 
-func scanDisk(root, group string) (map[string]diskStamp, error) {
+func (s *server) scanDisk(root, group string) (map[string]diskStamp, error) {
 	files, entries := map[string]diskStamp{}, 0
 	err := filepath.WalkDir(root, func(path string, e fs.DirEntry, err error) error {
 		if err != nil {
@@ -52,7 +51,7 @@ func scanDisk(root, group string) (map[string]diskStamp, error) {
 			}
 			return nil
 		}
-		if _, g := lspbridge.Language(name); g != group && buildFiles[name] != group {
+		if _, g := s.config.Language(name); g != group && buildFiles[name] != group && (s.config == nil || !slices.Contains(s.config.ProjectFiles, name)) {
 			return nil
 		}
 		if info, err := e.Info(); err == nil {
@@ -70,7 +69,7 @@ func (s *server) syncDisk(root, group string) error {
 	if d.off || start.Before(d.next) {
 		return nil
 	}
-	files, err := scanDisk(root, group)
+	files, err := s.scanDisk(root, group)
 	if err != nil {
 		*d = diskFiles{off: true}
 		return nil
