@@ -474,6 +474,15 @@ func TestExtensionSettings(t *testing.T) {
 			a.settingsMouse(event{kind: kind, button: 1, x: b.x + 5, y: b.y + 5, clicks: 1})
 		}
 	}
+	press(firstInstalled + permissionsControl)
+	if a.settings == nil || a.picker == nil || !slices.ContainsFunc(a.picker.menu, func(m menuAction) bool { return m.label == a.extensions.installed[0].Permissions.Describe()[0] }) {
+		t.Fatal("the permissions are not shown")
+	}
+	a.key(event{key: "Return"})
+	if a.picker != nil || a.Extensions["test.ext"] != "" {
+		t.Fatal("looking at the permissions must change nothing")
+	}
+
 	i := slices.IndexFunc(a.settings.controls, func(c settingControl) bool { return c.id == firstInstalled })
 	b := a.settings.controls[i]
 	for _, kind := range []int{evDown, evUp} {
@@ -606,5 +615,32 @@ func TestExtensionFolderPicker(t *testing.T) {
 	if runtime.GOOS != "darwin" && runtime.GOOS != "windows" {
 		a.chooseExtensionFolder()
 		a.stopChoosing()
+	}
+}
+
+// Settings shows all of the text of an extension, at any width.
+func TestExtensionTextWraps(t *testing.T) {
+	a := manifestApp(t, viewExtension)
+	prepareStatusPainter(a)
+	a.strong = a.small
+	v := a.extensions.installed[0]
+	v.Description = strings.Repeat("Many words about this extension. ", 40) + strings.Repeat("x", 300) + " end"
+	v.source.URL = "https://example.com/x.git"
+	for _, w := range []int{800, 640, 500, 300} {
+		c := settingsColumn{w: w, columns: 1}
+		row := a.extensionRow(v, c)
+		all := strings.ReplaceAll(strings.Join(row.notes, ""), " ", "")
+		if !strings.Contains(all, strings.ReplaceAll(v.Description, " ", "")) || strings.Contains(all, "…") {
+			t.Fatal(w, "cut", row.notes)
+		}
+		for _, line := range row.notes {
+			if a.width(&a.small, line) > row.width {
+				t.Fatal(w, "too wide", line)
+			}
+		}
+		// The page has room for every line.
+		if h := a.extensionsHeight(c); h < c.extensionsTop()+row.top+(len(row.name)+len(row.notes))*extensionLine+toggleH {
+			t.Fatal(w, "the page is too short", h)
+		}
 	}
 }

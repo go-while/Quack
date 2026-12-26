@@ -130,7 +130,7 @@ func (a *app) settingsHeight(c settingsColumn) int {
 	case shortcutSettings:
 		return h + a.shortcutsHeight(c)
 	case extensionsSettings:
-		return h + a.extensionsHeight()
+		return h + a.extensionsHeight(c)
 	case scrollingSettings:
 		h += c.togglesH(a.scrollingToggles()) + 2*sliderH
 		if a.cadence.discrete {

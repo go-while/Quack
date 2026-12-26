@@ -76,6 +76,7 @@ type extensionScan struct {
 	installed []*installedExtension
 	commands  []extensionCommand
 	problems  []string
+	wraps     map[extensionWrap][]string
 }
 
 type extensionStatus struct {
@@ -1139,11 +1140,19 @@ func (a *app) askExtension(ext *installedExtension, then func()) {
 		then()
 	})
 	list := []menuAction{cancelChoice(), allow}
-	wants := section("It can", choice(iconRight, extensionBasics, nil))
+	a.askMenu(choice(iconWarning, "Allow "+ext.Name+"?", nil), append(list, permissionList(ext)...)...)
+}
+
+func permissionList(ext *installedExtension) []menuAction {
+	list := section("It can", choice(iconRight, extensionBasics, nil))
 	for _, s := range ext.Permissions.Describe() {
-		wants = append(wants, section("It can", choice(iconRight, s, nil))...)
+		list = append(list, section("It can", choice(iconRight, s, nil))...)
 	}
-	a.askMenu(choice(iconWarning, "Allow "+ext.Name+"?", nil), append(list, wants...)...)
+	return list
+}
+
+func (a *app) showPermissions(ext *installedExtension) {
+	a.askMenu(choice(iconInfo, "Permissions of "+ext.Name, nil), append([]menuAction{closeChoice()}, permissionList(ext)...)...)
 }
 
 // Ask the host for something. Start it if needed, but never wait for it.
