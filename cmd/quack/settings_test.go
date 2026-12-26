@@ -587,6 +587,23 @@ func TestSettingsAfterFailedSave(t *testing.T) {
 	}
 }
 
+func TestSettingsReadError(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	path, err := settingsPath()
+	must(t, err)
+	// A directory gives a read error even when the tests run as root.
+	must(t, os.MkdirAll(path, 0700))
+	old := defaults()
+	a := &app{prefs: old}
+	a.prefs.FontSize++
+	if err := a.savePreferences(old); err == nil || a.unsaved == nil || *a.unsaved != old {
+		t.Fatal("failed to keep pending settings after a read error", err)
+	}
+	if st, err := os.Stat(path); err != nil || !st.IsDir() {
+		t.Fatal("replaced unreadable settings", err)
+	}
+}
+
 func TestUnreadableSettingsKept(t *testing.T) {
 	for _, damaged := range []string{`{"Theme":"Nord",}`, `{"Theme":"Nord","FontSize":"16"}`, ""} {
 		t.Setenv("XDG_CONFIG_HOME", t.TempDir())
