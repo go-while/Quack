@@ -41,7 +41,7 @@
 {{define "inlines"}}{{range .}}{{if .URL}}<a href="{{.URL}}">{{end}}{{if .Bold}}<strong>{{end}}{{if .Italic}}<em>{{end}}{{if .Strike}}<del>{{end}}{{if .Code}}<code>{{end}}{{.Text}}{{if .Code}}</code>{{end}}{{if .Strike}}</del>{{end}}{{if .Italic}}</em>{{end}}{{if .Bold}}</strong>{{end}}{{if .URL}}</a>{{end}}{{end}}{{end}}
 {{define "readme"}}
   <section class="readme" aria-label="README">
-    {{range .ReadmeLines}}
+    {{range readmeLines .}}
       {{if eq .Kind "heading"}}<h2>{{template "inlines" .Parts}}</h2>
       {{else if eq .Kind "subheading"}}<h3>{{template "inlines" .Parts}}</h3>
       {{else if eq .Kind "minor"}}<h4>{{template "inlines" .Parts}}</h4>
@@ -49,7 +49,9 @@
       {{else if eq .Kind "quote"}}<blockquote>{{template "inlines" .Parts}}</blockquote>
       {{else if eq .Kind "rule"}}<hr>
       {{else if eq .Kind "item"}}
-        {{if .First}}<ul>{{end}}<li>{{template "inlines" .Parts}}</li>{{if .Last}}</ul>{{end}}
+        {{if .First}}{{if .Ordered}}<ol start="{{.Number}}">{{else}}<ul>{{end}}{{end}}
+        <li>{{template "inlines" .Parts}}</li>
+        {{if .Last}}{{if .Ordered}}</ol>{{else}}</ul>{{end}}{{end}}
       {{else if eq .Kind "table"}}
         {{if .First}}<div class="table-wrap"><table>{{end}}
         <tr>{{$header := .First}}{{range .Cells}}{{if $header}}<th scope="col">{{template "inlines" .}}</th>{{else}}<td>{{template "inlines" .}}</td>{{end}}{{end}}</tr>
@@ -106,7 +108,7 @@
       <div class="viewport" tabindex="0"><img alt=""></div>
     </dialog>
   {{end}}
-  {{if .Readme}}{{template "readme" .}}{{end}}
+  {{if or .ReadmeMarkdown .Readme}}{{template "readme" .}}{{end}}
 </article>
 {{else}}
 <h1>Quack Extensions</h1>

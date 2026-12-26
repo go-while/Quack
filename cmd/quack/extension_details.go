@@ -76,11 +76,20 @@ func (a *app) listingDetails(c settingsColumn, paint bool) int {
 			c.y += a.listingScreenshot(e, hash, c, paint) + 18
 		}
 	}
-	if e.Readme != "" {
+	if e.ReadmeMarkdown != "" && d.lines == nil {
+		if d.loading == nil {
+			d.loading = loadReadme(a.extensions.catalog.ctx, e.Entry)
+		}
+		return c.y - top
+	}
+	if e.ReadmeMarkdown != "" || e.Readme != "" {
+		if d.lines == nil {
+			d.lines = e.PlainReadmeLines()
+		}
 		c.y += 16
-		key := extensionWrap{a.ui.Face, e.Readme, c.w}
+		key := extensionWrap{face: a.ui.Face, width: c.w}
 		if d.readme == nil || d.readme.key != key {
-			d.readme = a.layoutReadme(e, key)
+			d.readme = a.layoutReadme(d.lines, key)
 		}
 		if paint {
 			a.drawReadme(c, d.readme)

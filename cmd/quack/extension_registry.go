@@ -207,6 +207,15 @@ func (a *app) pollRegistry() {
 	if s != nil && s.pressed >= firstExtension {
 		return
 	}
+	if s != nil && s.discovery.loading != nil {
+		d := &s.discovery
+		select {
+		case d.lines = <-d.loading:
+			d.loading, d.readme = nil, nil
+			a.paint = true
+		default:
+		}
+	}
 	changed := false
 	for {
 		select {
@@ -244,7 +253,8 @@ func (a *app) pollRegistry() {
 		default:
 			if changed && s != nil && s.group == extensionsSettings {
 				s.controls = nil
-				s.discovery.readme = nil
+				d := &s.discovery
+				d.lines, d.loading, d.readme = nil, nil, nil
 				if s.focus >= firstListing {
 					s.focus = 0
 				}

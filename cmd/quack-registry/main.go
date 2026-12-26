@@ -11,12 +11,11 @@ import (
 	_ "image/jpeg"
 	"image/png"
 	"io"
-	"net/url"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/QuackEditor/Quack/internal/extbridge"
+	"github.com/QuackEditor/Quack/internal/markdown"
 	"github.com/QuackEditor/Quack/internal/registry"
 	"golang.org/x/image/draw"
 )
@@ -30,7 +29,7 @@ func main() {
 
 func run(args []string) error {
 	if len(args) == 0 {
-		return errors.New("expected manifest, readme, readme-json, icon, screenshot, screenshot2x, validate or site")
+		return errors.New("expected manifest, readme, icon, screenshot, screenshot2x, validate or site")
 	}
 	b, err := io.ReadAll(io.LimitReader(os.Stdin, registry.MaxBytes+1))
 	if err != nil {
@@ -46,25 +45,12 @@ func run(args []string) error {
 			return err
 		}
 		return json.NewEncoder(os.Stdout).Encode(m)
-	case "readme", "readme-json":
-		if len(b) > 64<<10 {
+	case "readme":
+		if len(b) > registry.MaxReadme {
 			return errors.New("README exceeds 64 KiB")
 		}
-		var base *url.URL
-		if args[0] == "readme-json" && len(args) > 1 {
-			if !registry.WebLink(args[1]) || !strings.HasSuffix(args[1], "/") {
-				return errors.New("invalid README base")
-			}
-			base, err = url.Parse(args[1])
-			if err != nil {
-				return err
-			}
-		}
-		doc := readme(b, base)
-		if args[0] == "readme-json" {
-			return json.NewEncoder(os.Stdout).Encode(doc)
-		}
-		_, err = io.WriteString(os.Stdout, doc.Text)
+		text := registry.CleanReadmeText(markdown.Page(string(b)).Hover)
+		_, err = io.WriteString(os.Stdout, text)
 		return err
 	case "icon":
 		return thumbnail(b, 128, os.Stdout)

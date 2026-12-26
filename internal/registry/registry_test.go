@@ -4,14 +4,13 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
-
-	"github.com/QuackEditor/Quack/internal/lspbridge"
 )
 
 func TestIndex(t *testing.T) {
 	entry := Entry{ID: "duck.pond", Name: "Pond", API: 1, Version: "1.2.3", Repository: "https://git.example.test/author/pond.git", Commit: strings.Repeat("a", 40)}
 	encode := func(v Index) []byte { b, _ := json.Marshal(v); return b }
 	shot := strings.Repeat("b", 64)
+	entry.ReadmeMarkdown = "## Heading\r\n\r\n\tcode"
 	entry.Screenshots = []string{shot}
 	entry.Screenshots2x = map[string]string{shot: strings.Repeat("c", 64)}
 	good := Index{Format: 1, Extensions: []Entry{entry}}
@@ -27,6 +26,8 @@ func TestIndex(t *testing.T) {
 		func(e *Entry) { e.Name = "Pond\u202e" },
 		func(e *Entry) { e.Repository = "https://login@example.test/pond" },
 		func(e *Entry) { e.Readme = "hello\x00" },
+		func(e *Entry) { e.ReadmeMarkdown = "### bad\u202e" },
+		func(e *Entry) { e.ReadmeMarkdown = strings.Repeat("x", MaxReadme+1) },
 		func(e *Entry) { e.ID = "../bad" },
 		func(e *Entry) { e.Icon = "https://evil.test/image" },
 		func(e *Entry) { e.Screenshots = []string{"../foo"} },
@@ -64,43 +65,16 @@ func TestInstallLink(t *testing.T) {
 	}
 }
 
-func TestReadmeRuns(t *testing.T) {
-	e := Entry{Readme: "é a"}
-	for _, runs := range [][]lspbridge.HoverRun{
-		{{Start: -1, End: 3}}, {{Start: 0, End: 1}}, {{Start: 1, End: 2}}, {{Start: 0, End: 5}},
-		{{Start: 0, End: 3}, {Start: 2, End: 4}}, {{Start: 0, End: 4, URL: "file:///etc/test"}},
-		{{Start: 0, End: 4, URL: "https://bad@example.com/"}}, {{Start: 0, End: 4, Level: 7}},
-	} {
-		e.ReadmeRuns = runs
-		if e.validReadmeRuns() {
-			t.Error("accepted invalid runs", runs)
+func TestReadmePlainText(t *testing.T) {
+	e := Entry{Name: "Pond", Readme: "Pond\n\nInstall\n\n## Title\n• a\nName  │  Value\nhttps://example.org"}
+	lines := e.PlainReadmeLines()
+	for i, value := range strings.Split(e.Readme, "\n") {
+		line := lines[i]
+		if value == "" && line.Kind == "space" {
+			continue
 		}
-	}
-	e.ReadmeRuns = []lspbridge.HoverRun{{Start: 0, End: 2, URL: "https://example.com/doc?lang=fr#ici"}}
-	if !e.validReadmeRuns() || e.ReadmeLines()[0].Parts[0].Text != "é" {
-		t.Fatal(e)
-	}
-}
-
-func TestReadmeLegacyHeadings(t *testing.T) {
-	e := Entry{Name: "Issues & Pull Requests", Readme: "Issues & Pull Requests\n\nBrowse issues.\n\nInstall\n\nChoose Install.\n\nUse\n\n• Open an issue\n\nTokens\n\nService  │  Requirements\n\nAdd a service\n\nWrite a file.\n\nFirst line\nSecond line\n\nDone"}
-	var kinds []string
-	for _, line := range e.ReadmeLines() {
-		if line.Kind != "space" {
-			kinds = append(kinds, line.Kind)
+		if line.Kind != "paragraph" || len(line.Parts) != 1 || line.Parts[0] != (ReadmeSpan{Text: value}) {
+			t.Errorf("unexpected formatting: %+v", line)
 		}
-	}
-	if got := strings.Join(kinds, ","); got != "heading,paragraph,subheading,paragraph,subheading,item,subheading,table,subheading,paragraph,paragraph,paragraph,paragraph" {
-		t.Fatal(got)
-	}
-
-	e.Readme = "Pond\n\nInstall\n\nOpen Settings."
-	if e.ReadmeLines()[2].Kind != "paragraph" {
-		t.Fatal("inferred a heading in unrelated plain text")
-	}
-	e.Name = "Pond"
-	e.ReadmeRuns = []lspbridge.HoverRun{{Start: 0, End: 4, Style: lspbridge.Heading, Level: 1}}
-	if e.ReadmeLines()[2].Kind != "paragraph" {
-		t.Fatal("overrode the published formatting")
 	}
 }

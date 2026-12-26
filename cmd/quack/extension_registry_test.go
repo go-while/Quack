@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -17,7 +18,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/QuackEditor/Quack/internal/lspbridge"
+	"github.com/QuackEditor/Quack/internal/readme"
 	"github.com/QuackEditor/Quack/internal/registry"
 )
 
@@ -251,13 +252,10 @@ func TestWebLinkMenu(t *testing.T) {
 	a.showSettings(extensionsSettings)
 	e := pondListing()
 	e.Issues = e.WebURL() + "/issues"
-	e.Readme = "Usage\n\nRead the manual"
-	e.ReadmeRuns = []lspbridge.HoverRun{
-		{Start: 0, End: 5, Style: lspbridge.Heading, Level: 2},
-		{Start: 16, End: 22, URL: "https://example.org/doc"},
-	}
+	e.ReadmeMarkdown = "## Usage\n\nRead the [manual](https://example.org/doc)"
 	a.extensions.catalog.byID = map[string]listing{e.ID: {Entry: e, source: registry.Official}}
 	a.showListing(e.ID)
+	a.settings.discovery.lines = readme.Render(e)
 	a.settingsView()
 	seen := 0
 	for _, c := range a.settings.controls {
@@ -282,18 +280,37 @@ func TestWebLinkMenu(t *testing.T) {
 	}
 }
 
+func TestRegistryReadmeHelper(t *testing.T) {
+	bin := os.Getenv("QUACK_EXT")
+	if bin == "" {
+		t.Skip("set QUACK_EXT to the path of quack-ext")
+	}
+	real := extensionHost
+	defer func() { extensionHost = real }()
+	extensionHost = func(ctx context.Context) (*exec.Cmd, error) { return exec.CommandContext(ctx, bin, "serve"), nil }
+	e := pondListing()
+	e.Readme = "Legacy text"
+	e.ReadmeMarkdown = "# Pond\n\n## Install\n\nRead the [guide](docs/setup.md)."
+	lines := <-loadReadme(t.Context(), e)
+	if len(lines) != 5 || lines[0].Kind != "heading" || lines[2].Kind != "subheading" ||
+		len(lines[4].Parts) < 2 || lines[4].Parts[1].URL != e.WebURL()+"/blob/"+e.Commit+"/docs/setup.md" {
+		t.Fatal(lines)
+	}
+}
+
 func TestRegistryReadmeHeadingFonts(t *testing.T) {
 	a := settingsApp(1000)
 	e := pondListing()
 	e.Readme = "Pond\n\nInstall\n\nOpen Settings."
-	for _, level := range []int{0, 2, 3} {
-		if level > 0 {
-			e.ReadmeRuns = []lspbridge.HoverRun{
-				{Start: 0, End: 4, Style: lspbridge.Heading, Level: 1},
-				{Start: 6, End: 13, Style: lspbridge.Heading, Level: level},
-			}
+	plain := a.layoutReadme(readme.Render(e), extensionWrap{width: 810})
+	for _, block := range plain.blocks {
+		if block.pieces[0].font != &a.ui {
+			t.Fatal("styled a plain paragraph as a heading")
 		}
-		layout := a.layoutReadme(listing{Entry: e}, extensionWrap{width: 810})
+	}
+	for _, level := range []int{2, 3} {
+		e.ReadmeMarkdown = "# Pond\n\n" + strings.Repeat("#", level) + " Install\n\nOpen Settings."
+		layout := a.layoutReadme(readme.Render(e), extensionWrap{width: 810})
 		title, section, body := layout.blocks[0], layout.blocks[1], layout.blocks[2]
 		if title.pieces[0].font != &a.heading || section.pieces[0].font != a.sectionFont() ||
 			body.pieces[0].font != &a.ui || section.h <= body.h || title.h <= section.h {

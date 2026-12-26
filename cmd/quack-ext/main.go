@@ -3,11 +3,16 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"runtime"
 	"runtime/debug"
 	"slices"
+
+	"github.com/QuackEditor/Quack/internal/readme"
+	"github.com/QuackEditor/Quack/internal/registry"
 )
 
 const usage = `Usage: quack-ext <command> <folder> [--json]
@@ -41,6 +46,16 @@ func main() {
 	asJSON := slices.Contains(args, "--json")
 	args = slices.DeleteFunc(args, func(s string) bool { return s == "--json" })
 	switch {
+	case len(args) == 3 && args[0] == "readme": // Parse data only, without starting an extension host.
+		src, err := io.ReadAll(io.LimitReader(os.Stdin, registry.MaxReadme+1))
+		if err != nil || len(src) > registry.MaxReadme {
+			fatal("invalid README")
+		}
+		lines := readme.Render(registry.Entry{ReadmeMarkdown: string(src), Repository: args[1], Commit: args[2]})
+		if err := json.NewEncoder(os.Stdout).Encode(lines); err != nil {
+			fatal(err.Error())
+		}
+		return
 	case len(args) == 1 && args[0] == "serve":
 		lowerPriority()
 		runtime.GOMAXPROCS(min(2, runtime.NumCPU()))

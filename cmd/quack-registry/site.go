@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/QuackEditor/Quack/internal/readme"
 	"github.com/QuackEditor/Quack/internal/registry"
 )
 
@@ -37,9 +38,10 @@ func generateSite(idx *registry.Index, root string) error {
 		assets[name] = fmt.Sprintf("/extensions/%s?v=%.8x", name, sha256.Sum256(b))
 	}
 	tmpl, err := template.New("directory.html").Funcs(template.FuncMap{
-		"inc":     func(i int) int { return i + 1 },
-		"asset":   func(name string) string { return assets[name] },
-		"install": func(e registry.Entry) template.URL { return template.URL(e.InstallURL()) },
+		"readmeLines": readme.Render,
+		"inc":         func(i int) int { return i + 1 },
+		"asset":       func(name string) string { return assets[name] },
+		"install":     func(e registry.Entry) template.URL { return template.URL(e.InstallURL()) },
 		"image": func(hash string) string {
 			return "/extensions/images/" + hash + ".png"
 		},

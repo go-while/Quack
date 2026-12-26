@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/QuackEditor/Quack/internal/readme"
 	"github.com/QuackEditor/Quack/internal/registry"
 )
 
@@ -70,6 +71,19 @@ func TestDirectory(t *testing.T) {
 		strings.Index(home, "GitHub") > strings.Index(home, "/extensions/") || strings.Index(home, "/extensions/") > strings.Index(home, "Support") {
 		t.Fatal("expected GitHub, updated Extensions link, then Support")
 	}
+	idx.Extensions[0].ReadmeMarkdown = "# Pond\n\n## Install\n\n### Setup\n\nRead [docs](src/main.ts).\n\n3. First\n4. Second\n\n<script>alert(1)</script>"
+	if err := generateSite(&idx, root); err != nil {
+		t.Fatal(err)
+	}
+	html := read("extensions/duck.pond/index.html")
+	for _, want := range []string{"<h2>Pond</h2>", "<h3>Install</h3>", "<h4>Setup</h4>", e.WebURL() + "/blob/" + e.Commit + "/src/main.ts", `<ol start="3">`, "<li>Second</li>"} {
+		if !strings.Contains(html, want) {
+			t.Error("missing", want)
+		}
+	}
+	if strings.Contains(html, "alert(1)") {
+		t.Fatal("included HTML or legacy content")
+	}
 	idx.Extensions = nil
 	if err := generateSite(&idx, root); err != nil {
 		t.Fatal(err)
@@ -80,11 +94,10 @@ func TestDirectory(t *testing.T) {
 }
 
 func TestReadme(t *testing.T) {
-	doc := readme([]byte("# Pond\n\n## Usage\n\n**Bold** and *italics* with `code` and ~~gone~~. [Docs](https://example.org/doc) [No](javascript:alert)\n\n- Item\n\n> Quote\n\n|Name|Value|\n|---|---|\n|A|`B`|\n\n```go\n<test>\n```"), nil)
-	e := registry.Entry{Readme: doc.Text, ReadmeRuns: doc.Runs}
+	e := registry.Entry{ReadmeMarkdown: "# Pond\n\n## Usage\n\n**Bold** and *italics* with `code` and ~~gone~~. [Docs](https://example.org/doc) [No](javascript:alert)\n\n- Item\n\n> Quote\n\n|Name|Value|\n|---|---|\n|A|`B`|\n\n```go\n<test>\n```"}
 	kinds := []string{}
 	var spans []registry.ReadmeSpan
-	for _, line := range e.ReadmeLines() {
+	for _, line := range readme.Render(e) {
 		if line.Kind != "space" {
 			kinds = append(kinds, line.Kind)
 		}

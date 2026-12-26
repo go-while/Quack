@@ -101,7 +101,6 @@ type HoverContent struct {
 type HoverRun struct {
 	Start, End int
 	Style      HoverStyle
-	Level      int    `json:",omitempty"` // Markdown heading depth
 	Language   string `json:",omitempty"`
 	URL        string `json:",omitempty"`
 }

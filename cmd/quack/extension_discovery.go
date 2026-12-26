@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/QuackEditor/Quack/internal/extbridge"
+	"github.com/QuackEditor/Quack/internal/registry"
 )
 
 const (
@@ -15,10 +16,12 @@ const (
 )
 
 type discoveryPage struct {
-	detail string
-	copied string
-	back   position
-	readme *readmeLayout
+	detail  string
+	copied  string
+	back    position
+	lines   []registry.ReadmeLine
+	loading <-chan []registry.ReadmeLine
+	readme  *readmeLayout
 }
 
 func (s *settingsPage) browsing() bool {
@@ -35,9 +38,7 @@ func (a *app) showListing(id string) {
 	}
 	s.focus = 0
 	s.controls = nil
-	s.discovery.detail = id
-	s.discovery.copied = ""
-	s.discovery.readme = nil
+	s.discovery = discoveryPage{detail: id, back: s.discovery.back}
 	a.paint = true
 }
 

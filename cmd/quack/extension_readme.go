@@ -1,10 +1,41 @@
 package main
 
 import (
+	"context"
+	"encoding/json"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/QuackEditor/Quack/internal/registry"
 )
+
+// Only parse a README when its detail page is opened. A separate result
+// channel per page keeps a late response from replacing another listing.
+func loadReadme(parent context.Context, e registry.Entry) <-chan []registry.ReadmeLine {
+	result := make(chan []registry.ReadmeLine, 1)
+	go func() {
+		ctx, cancel := context.WithTimeout(parent, 5*time.Second)
+		defer cancel()
+		var lines []registry.ReadmeLine
+		if cmd, err := extensionHost(ctx); err == nil {
+			cmd.Args = append(cmd.Args[:1:1], "readme", e.Repository, e.Commit)
+			cmd.Stdin = strings.NewReader(e.ReadmeMarkdown)
+			if data, err := cmd.Output(); err == nil {
+				if err := json.Unmarshal(data, &lines); err != nil {
+					lines = nil
+				}
+			}
+		}
+		// Older installations can have a helper without the readme command.
+		if lines == nil {
+			lines = e.PlainReadmeLines()
+		}
+		result <- lines
+		postWake()
+	}()
+	return result
+}
 
 // README layout is relative to the column, so scrolling never rewraps the
 // document. Every wrapped piece of a link retains the original target.
@@ -17,6 +48,7 @@ type readmeLayout struct {
 
 type readmeBlock struct {
 	kind   string
+	marker string
 	y, h   int
 	header bool
 	pieces []readmePiece
@@ -30,9 +62,9 @@ type readmePiece struct {
 	code, strike bool
 }
 
-func (a *app) layoutReadme(e listing, key extensionWrap) *readmeLayout {
+func (a *app) layoutReadme(lines []registry.ReadmeLine, key extensionWrap) *readmeLayout {
 	l := &readmeLayout{key: key}
-	for _, line := range e.ReadmeLines() {
+	for _, line := range lines {
 		b := readmeBlock{kind: line.Kind, y: l.height}
 		inset, pad, step := 0, 0, 23
 		for _, span := range line.Parts {
@@ -55,6 +87,10 @@ func (a *app) layoutReadme(e listing, key extensionWrap) *readmeLayout {
 			step = 28
 		case "item":
 			inset = 22
+			if line.Ordered {
+				b.marker = strconv.Itoa(line.Number) + "."
+				inset = max(inset, a.width(&a.ui, b.marker)+10)
+			}
 			pad = 2
 		case "quote", "code":
 			inset = 14
@@ -105,7 +141,7 @@ func (a *app) wrapReadme(l *readmeLayout, b *readmeBlock, parts []registry.Readm
 		// token, always consume at least one grapheme per line.
 		for text := p.Text; text != ""; {
 			end, space, advance, breakWidth := 0, -1, 0, 0
-			for end < len(text) {
+			for end < len(text) && text[end] != '\n' {
 				n, w := a.labelUnit(f, text[end:])
 				if text[end] == ' ' {
 					space, breakWidth = end, advance
@@ -116,7 +152,7 @@ func (a *app) wrapReadme(l *readmeLayout, b *readmeBlock, parts []registry.Readm
 				end += n
 				advance += w
 			}
-			if end < len(text) {
+			if end < len(text) && text[end] != '\n' {
 				if space >= 0 {
 					end, advance = space, breakWidth
 				} else if x != 0 {
@@ -136,7 +172,11 @@ func (a *app) wrapReadme(l *readmeLayout, b *readmeBlock, parts []registry.Readm
 			}
 			text = text[end:]
 			if text != "" {
-				text = strings.TrimLeft(text, " ")
+				if text[0] == '\n' {
+					text = text[1:]
+				} else {
+					text = strings.TrimLeft(text, " ")
+				}
 				x = 0
 				y += step
 			}
@@ -154,7 +194,11 @@ func (a *app) drawReadme(c settingsColumn, l *readmeLayout) {
 			case "rule":
 				a.fill(c.x, y+6, c.w, 1, a.border)
 			case "item":
-				a.rounded(box{c.x + 5, y + 11, 6, 6}, 3, a.teal)
+				if b.marker != "" {
+					a.label(&a.ui, c.x, y+19, b.marker, a.teal)
+				} else {
+					a.rounded(box{c.x + 5, y + 11, 6, 6}, 3, a.teal)
+				}
 			case "quote":
 				a.fill(c.x, y, 3, b.h, a.blue)
 			case "code":
